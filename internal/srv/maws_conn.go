@@ -1,0 +1,183 @@
+package srv
+
+import (
+	"net"
+	"net/http"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/null-enjoyer/maws"
+)
+
+func init() {
+	Register(mawsConn{})
+	Register(mawsConn{klauspost: true})
+}
+
+// mawsConn exercises maws's blocking goroutine-per-conn Conn API (pull-based reads)
+type mawsConn struct {
+	klauspost bool
+}
+
+func (a mawsConn) Name() string {
+	if a.klauspost {
+		return "maws-conn-klauspost"
+	}
+	return "maws-conn"
+}
+
+func (a mawsConn) Caps() Caps {
+	return Caps{
+		MaxMessageBytes:         1 << 40,
+		Compression:             true,
+		CompressionOnly:         a.klauspost,
+		Deflate:                 mawsDeflate(a.klauspost),
+		CanStream:               true,
+		SafeCrossGoroutineWrite: false,
+		Notes: []string{
+			"permessage-deflate sends raw data when compression does not shrink the message",
+			"goroutine-per-conn; broadcast uses a per-conn write mutex",
+			"all serve modes reuse a caller buffer via ReadMessageInto",
+		},
+	}
+}
+
+func (a mawsConn) up(opt Options) *maws.Upgrader {
+	return &maws.Upgrader{
+		OriginPatterns: []string{"*"},
+		MaxMessageSize: opt.MaxMessageSize,
+		Compression:    opt.Compression,
+		FlateFactory:   mawsFlateFactory(a.klauspost),
+	}
+}
+
+func (a mawsConn) ServeEcho(ln net.Listener, opt Options) (Handle, error) {
+	up := a.up(opt)
+	return a.serve(ln, func(live *atomic.Int64, w http.ResponseWriter, r *http.Request) {
+		c, err := up.Upgrade(w, r)
+		if err != nil {
+			return
+		}
+		live.Add(1)
+		defer live.Add(-1)
+		defer func() { _ = c.CloseNow() }()
+		c.SetReadLimit(opt.MaxMessageSize)
+		var buf []byte
+		for {
+			typ, data, err := c.ReadMessageInto(buf)
+			if err != nil {
+				return
+			}
+			if err := c.WriteMessage(typ, data); err != nil {
+				return
+			}
+			// WriteMessage fully consumes data before returning, so the
+			// buffer is free for the next read
+			buf = data
+		}
+	})
+}
+
+func (a mawsConn) ServeBroadcast(ln net.Listener, opt Options) (Handle, error) {
+	up := a.up(opt)
+	hub := &mawsConnHub{conns: map[*maws.Conn]*sync.Mutex{}}
+	return a.serve(ln, func(live *atomic.Int64, w http.ResponseWriter, r *http.Request) {
+		c, err := up.Upgrade(w, r)
+		if err != nil {
+			return
+		}
+		live.Add(1)
+		defer live.Add(-1)
+		defer func() { _ = c.CloseNow() }()
+		c.SetReadLimit(opt.MaxMessageSize)
+		hub.add(c)
+		defer hub.remove(c)
+		var buf []byte
+		for {
+			typ, data, err := c.ReadMessageInto(buf)
+			if err != nil {
+				return
+			}
+			// broadcast completes synchronously under its own locking, so the
+			// buffer is free for the next read
+			hub.broadcast(c, typ, data)
+			buf = data
+		}
+	})
+}
+
+func (a mawsConn) ServeIdle(ln net.Listener, opt Options) (Handle, error) {
+	up := a.up(opt)
+	return a.serve(ln, func(live *atomic.Int64, w http.ResponseWriter, r *http.Request) {
+		c, err := up.Upgrade(w, r)
+		if err != nil {
+			return
+		}
+		live.Add(1)
+		defer live.Add(-1)
+		defer func() { _ = c.CloseNow() }()
+		c.SetReadLimit(opt.MaxMessageSize)
+		var buf []byte
+		for {
+			_, data, err := c.ReadMessageInto(buf)
+			if err != nil {
+				return
+			}
+			buf = data
+		}
+	})
+}
+
+func (a mawsConn) serve(ln net.Listener, conn func(live *atomic.Int64, w http.ResponseWriter, r *http.Request)) (Handle, error) {
+	live := &atomic.Int64{}
+	hs := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn(live, w, r)
+	})}
+	go func() { _ = hs.Serve(ln) }()
+	return &mawsConnHandle{hs: hs, live: live}, nil
+}
+
+type mawsConnHandle struct {
+	hs   *http.Server
+	live *atomic.Int64
+}
+
+func (h *mawsConnHandle) Live() int { return int(h.live.Load()) }
+
+func (h *mawsConnHandle) Close() error { return h.hs.Close() }
+
+// mawsConnHub tracks broadcast subscribers. Each subscriber's mutex keeps
+// SetWriteDeadline and WriteMessage together.
+type mawsConnHub struct {
+	mu    sync.RWMutex
+	conns map[*maws.Conn]*sync.Mutex
+}
+
+func (h *mawsConnHub) add(c *maws.Conn) {
+	h.mu.Lock()
+	h.conns[c] = &sync.Mutex{}
+	h.mu.Unlock()
+}
+
+func (h *mawsConnHub) remove(c *maws.Conn) {
+	h.mu.Lock()
+	delete(h.conns, c)
+	h.mu.Unlock()
+}
+
+// Fan-out under each conn's write mutex; the 5s write deadline stops a slow
+// consumer stalling the broadcast
+func (h *mawsConnHub) broadcast(from *maws.Conn, typ maws.MessageType, data []byte) {
+	h.mu.RLock()
+	for c, wmu := range h.conns {
+		if c == from {
+			continue
+		}
+		wmu.Lock()
+		_ = c.SetWriteDeadline(time.Now().Add(5 * time.Second))
+		_ = c.WriteMessage(typ, data)
+		wmu.Unlock()
+	}
+	h.mu.RUnlock()
+}

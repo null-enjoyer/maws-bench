@@ -1,0 +1,8 @@
+lib=maws-conn wl=broadcast payload=random size=256 conns=50 rate=500 comp=false pace= | reps=3 dur=2s warm=100ms prate=500 pconns=0 ptgt=0 pcomp=false ppace=
+lib=maws-conn wl=churn payload=random size=256 conns=8 rate=0 comp=false pace= | reps=2 dur=3s warm=0s prate=0 pconns=8 ptgt=0 pcomp=false ppace=
+lib=maws-conn wl=echo payload=random size=1024 conns=100 rate=0 comp=false pace= | reps=3 dur=2s warm=100ms prate=0 pconns=0 ptgt=0 pcomp=false ppace=
+lib=maws-conn wl=echo payload=random size=1048576 conns=1000 rate=0 comp=false pace= | reps=3 dur=2s warm=100ms prate=0 pconns=0 ptgt=0 pcomp=false ppace=
+lib=maws-conn wl=echo payload=random size=65536 conns=32 rate=0 comp=false pace= | reps=3 dur=2s warm=100ms prate=0 pconns=0 ptgt=0 pcomp=false ppace=
+lib=maws-conn wl=idle payload=random size=0 conns=25 rate=0 comp=false pace= | reps=1 dur=4s warm=0s prate=0 pconns=0 ptgt=25 pcomp=false ppace=
+lib=maws-conn wl=latency payload=random size=1024 conns=10 rate=1000 comp=false pace=spread | reps=1 dur=5s warm=100ms prate=1000 pconns=0 ptgt=0 pcomp=false ppace=spread
+lib=maws-conn wl=latency payload=random size=4096 conns=100 rate=700 comp=false pace=spread | reps=1 dur=5s warm=100ms prate=700 pconns=0 ptgt=0 pcomp=false ppace=spread

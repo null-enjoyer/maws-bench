@@ -1,0 +1,260 @@
+/* report.css - styling for the self-contained offline bench report.
+ *
+ * Dark mode is custom-prop driven: prefers-color-scheme sets the default for
+ * data-theme="auto"; an explicit data-theme on <html> overrides it. report.js flips
+ * only the attribute (Vega charts re-embed on flip); no JS recolours the DOM.
+ */
+
+:root {
+  --bg: #ffffff;
+  --fg: #111827;
+  --muted: #6b7280;
+  --line: #e5e7eb;
+  --card: #f9fafb;
+  --accent: #2563eb;
+  --row-hover: #f3f4f6;
+  --highlight: #fef9c3;
+  --dim: 0.32;
+  color-scheme: light;
+}
+html[data-theme="dark"] {
+  --bg: #0b0f19;
+  --fg: #e5e7eb;
+  --muted: #9ca3af;
+  --line: #1f2937;
+  --card: #111827;
+  --accent: #60a5fa;
+  --row-hover: #161d2b;
+  --highlight: #3b371a;
+  --dim: 0.3;
+  /* dark-matching native controls, so an opened <select> popup is not light-on-light */
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) {
+  html[data-theme="auto"] {
+    --bg: #0b0f19;
+    --fg: #e5e7eb;
+    --muted: #9ca3af;
+    --line: #1f2937;
+    --card: #111827;
+    --accent: #60a5fa;
+    --row-hover: #161d2b;
+    --highlight: #3b371a;
+    color-scheme: dark;
+  }
+}
+
+body {
+  margin: 0 auto;
+  /* Cap + center the content column so it doesn't sprawl on a wide monitor; 1920px gives
+   * the facet grids and wide tables room. Prose stays readable via the p max-width below. */
+  max-width: 1920px;
+  padding: 1.5rem;
+  background: var(--bg);
+  color: var(--fg);
+  font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+h1 { font-size: 1.4rem; margin: 0 0 .25rem; }
+h2 {
+  font-size: 1.1rem;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: .25rem;
+  margin-top: 2rem;
+}
+h3 { font-size: .98rem; margin: 1.2rem 0 .4rem; }
+a { color: var(--accent); }
+code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: .92em;
+}
+.note { color: var(--muted); }
+.small { font-size: .85rem; }
+p { max-width: 70rem; }
+
+/* Sticky toolbar: theme, CSV, and the global library show/hide + highlight controls. */
+.toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  gap: .6rem;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: .6rem 0;
+  margin-bottom: .5rem;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+}
+button, .toolbar label.chk {
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--fg);
+  padding: .32rem .66rem;
+  border-radius: 6px;
+  cursor: pointer;
+  font: inherit;
+}
+button:hover, .toolbar label.chk:hover { background: var(--row-hover); }
+.toolbar .sep { color: var(--muted); margin: 0 .1rem; }
+
+/* Per-library legend/toggle chips (swatch + cross-table highlight trigger). */
+.libchips { display: flex; gap: .35rem; flex-wrap: wrap; align-items: center; }
+.libchip {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: .18rem .55rem;
+  cursor: pointer;
+  user-select: none;
+  background: var(--card);
+}
+.libchip:hover { background: var(--row-hover); }
+.libchip.hidden-lib { opacity: var(--dim); }
+/* the group's active baseline: every relative value on the page is read against it */
+.libchip.baseline-lib { outline: 1px dashed var(--line); }
+.libchip.highlighted { outline: 2px solid var(--accent); }
+.libchip input { margin: 0; }
+/* The values-mode and per-group baseline <select> popups are native widgets themed CSS
+ * can't reliably reach, so they're pinned black-on-white in both themes (else the
+ * dark-mode popup is unreadable). */
+.libchip select {
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: #ffffff;
+  color: #111827;
+  font: inherit;
+  cursor: pointer;
+}
+.swatch {
+  width: .8rem;
+  height: .8rem;
+  border-radius: 3px;
+  display: inline-block;
+  flex: 0 0 auto;
+}
+
+/* Tables. */
+.tbl-wrap { overflow-x: auto; max-width: 100%; }
+table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: .3rem 0 1rem;
+  font-variant-numeric: tabular-nums;
+}
+th, td {
+  border-bottom: 1px solid var(--line);
+  padding: .34rem .55rem;
+  text-align: right;
+  white-space: nowrap;
+}
+th:first-child, td:first-child { text-align: left; }
+/* Headers are not sticky: .tbl-wrap (overflow-x) is the nearest scrollport, so a
+ * sticky th with a top offset shifts down inside the wrapper and its opaque
+ * background covers the first body row */
+thead th {
+  color: var(--muted);
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+}
+thead th.static { cursor: default; }
+thead th:hover:not(.static) { color: var(--fg); }
+th.sorted::after {
+  content: attr(data-dir);
+  color: var(--accent);
+  margin-left: .3rem;
+  font-size: .8em;
+}
+tbody tr:hover { background: var(--row-hover); }
+
+/* A hidden library's column is dimmed in place, not removed, so the frozen
+ * bold never appears to move. */
+td.col-hidden, th.col-hidden { opacity: var(--dim); }
+td.col-highlight, th.col-highlight { background: var(--highlight); }
+
+/* The bold-eligible Core, emphasised only when the model froze IsBest.
+ * The Suffix is never bold. */
+.best { font-weight: 700; color: var(--accent); }
+.suffix { color: var(--muted); font-weight: 400; }
+.modesep { color: var(--muted); font-weight: 400; padding: 0 .15rem; }
+
+/* env + legend render as plain two-column tables (static headers: no sort). */
+.env-table th, .legend-table th { cursor: default; }
+
+/* env key/value fact sheet: capped narrow, left-aligned and wrapping (not a data grid) */
+.env-table { max-width: 46rem; }
+.env-table th, .env-table td { text-align: left; white-space: normal; }
+
+/* reading-legend table: left-aligned, the meaning column wraps at a readable measure */
+.legend-table th, .legend-table td { text-align: left; }
+.legend-table th:nth-child(2), .legend-table td:nth-child(2) {
+  white-space: normal;
+  max-width: 64rem;
+}
+
+.footnotes ul { max-width: 70rem; padding-left: 1.1rem; }
+.footnotes li { margin: .2rem 0; }
+
+/* The collapsible section tree (native <details>): workload sections open, one collapsed
+ * metric node per table, and inside it the chart panels plus a collapsed "table" leaf. */
+details.sec > summary {
+  font-size: 1.1rem;
+  font-weight: 700;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: .25rem;
+  margin: 2rem 0 .6rem;
+  cursor: pointer;
+  user-select: none;
+}
+details.metric > summary {
+  color: var(--fg);
+  font-size: .9rem;
+  font-weight: 600;
+  margin: .7rem 0 .2rem;
+  cursor: pointer;
+  user-select: none;
+}
+details.metric {
+  margin-left: .2rem;
+}
+details.tbl > summary {
+  color: var(--muted);
+  font-size: .85rem;
+  margin: .5rem 0 .2rem;
+  cursor: pointer;
+  user-select: none;
+}
+details.sec > summary::marker, details.metric > summary::marker, details.tbl > summary::marker {
+  color: var(--muted);
+  font-size: .85em;
+}
+/* Nested content of a metric node indents one step so the tree depth is visible. */
+details.metric > .chart, details.metric > .chart-note,
+details.metric > details.tbl {
+  margin-left: 1rem;
+}
+/* Vega owns these divs (outside Alpine). width:100% tracks the content column instead of
+ * a thin strip; max-width is set per-chart in JS - plain charts capped, faceted grids fill. */
+.chart {
+  width: 100%;
+  margin: .5rem 0 1rem;
+  overflow-x: auto;
+  /* the legend is interactive (hover-highlight, click-isolate): suppress browser
+   * text selection so shift-/double-click never selects legend text. */
+  user-select: none;
+  -webkit-user-select: none;
+  min-height: 60px;
+}
+/* the relative-chart caveat, printed under a normalised panel */
+.chart-note:empty { margin: 0; }
+.chart-note { max-width: 70ch; margin: 0 0 1.4rem; }
+details.preset summary { cursor: pointer; color: var(--muted); }
+pre {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: .6rem .8rem;
+  overflow-x: auto;
+}

@@ -1,0 +1,12 @@
+lib=gws wl=echo payload=json size=4096 conns=10 rate=0 comp=false pace= | reps=1 dur=1s warm=0s prate=0 pconns=0 ptgt=0 pcomp=false ppace=
+lib=gws wl=echo payload=json size=4096 conns=10 rate=0 comp=true pace= | reps=1 dur=1s warm=0s prate=0 pconns=0 ptgt=0 pcomp=true ppace=
+lib=gws wl=echo payload=prose size=4096 conns=10 rate=0 comp=false pace= | reps=1 dur=1s warm=0s prate=0 pconns=0 ptgt=0 pcomp=false ppace=
+lib=gws wl=echo payload=prose size=4096 conns=10 rate=0 comp=true pace= | reps=1 dur=1s warm=0s prate=0 pconns=0 ptgt=0 pcomp=true ppace=
+lib=gws wl=echo payload=random size=4096 conns=10 rate=0 comp=false pace= | reps=1 dur=1s warm=0s prate=0 pconns=0 ptgt=0 pcomp=false ppace=
+lib=gws wl=echo payload=random size=4096 conns=10 rate=0 comp=true pace= | reps=1 dur=1s warm=0s prate=0 pconns=0 ptgt=0 pcomp=true ppace=
+lib=maws-engine wl=echo payload=json size=4096 conns=10 rate=0 comp=false pace= | reps=1 dur=1s warm=0s prate=0 pconns=0 ptgt=0 pcomp=false ppace=
+lib=maws-engine wl=echo payload=json size=4096 conns=10 rate=0 comp=true pace= | reps=1 dur=1s warm=0s prate=0 pconns=0 ptgt=0 pcomp=true ppace=
+lib=maws-engine wl=echo payload=prose size=4096 conns=10 rate=0 comp=false pace= | reps=1 dur=1s warm=0s prate=0 pconns=0 ptgt=0 pcomp=false ppace=
+lib=maws-engine wl=echo payload=prose size=4096 conns=10 rate=0 comp=true pace= | reps=1 dur=1s warm=0s prate=0 pconns=0 ptgt=0 pcomp=true ppace=
+lib=maws-engine wl=echo payload=random size=4096 conns=10 rate=0 comp=false pace= | reps=1 dur=1s warm=0s prate=0 pconns=0 ptgt=0 pcomp=false ppace=
+lib=maws-engine wl=echo payload=random size=4096 conns=10 rate=0 comp=true pace= | reps=1 dur=1s warm=0s prate=0 pconns=0 ptgt=0 pcomp=true ppace=

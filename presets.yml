@@ -1,0 +1,241 @@
+# Built-in presets for bench run --preset NAME and bench presets
+# Schema and precedence: PRESETS.md
+# Inspect an effective preset with: bench presets NAME
+# A workload runs when present. Axes cross-product unless cells is set.
+# Declare a baseline for each comparison group the preset runs
+
+# Global provider-key palette with #rrggbb values
+# External presets overlay colors per provider key
+# Baseline and palette rules: PRESETS.md#baselines-and-colors
+colors:
+  maws-conn:       "#ef4444"   # red: the maws family
+  maws-engine:     "#ef4444"
+  maws-stream:     "#ef4444"
+  maws-conn-klauspost:   "#b91c1c"
+  maws-engine-klauspost: "#b91c1c"
+  maws-stream-klauspost: "#b91c1c"
+  gws:            "#3b82f6"   # blue
+  nbio:           "#a855f7"   # purple
+  fib:            "#f97316"   # orange
+  gorilla:        "#f59e0b"   # amber: the gorilla family
+  gorilla-stream: "#f59e0b"
+  coder:          "#14b8a6"   # teal: the coder family
+  coder-stream:   "#14b8a6"
+  gobwas:         "#84cc16"   # lime: clearly apart from coder's teal
+
+presets:
+  # Selected long-window echo, latency, broadcast and idle cells.
+  # Check run health and sample quality before quoting results.
+  # The churn soak lives in maws-leaks-check.
+  # Launch: bench run --preset headline --pin
+  headline:
+    base_epoll: maws-engine
+    base_gpc: maws-conn
+    reps: 3
+    duration: 30s
+    warmup: 3s
+    libs: [ maws-engine, maws-conn, nbio, fib, gws, gorilla ]
+    workloads:
+      echo:
+        max-inflight-bytes: 6GiB
+        payload: [ random ]
+        compression: [ raw ]
+        cells:                      # a diagonal instead of the full 5x6 grid
+          - { message-size: 64B,    connections: 30000 } # many small messages - the epoll runtime's home turf
+          - { message-size: 1KiB,   connections: 10000 } # chat-sized messages at high concurrency
+          - { message-size: 16KiB,  connections: 5000 }  # midpoint, where the runtimes may cross over
+          - { message-size: 256KiB, connections: 1000 }  # bound by memory bandwidth
+          - { message-size: 4MiB,   connections: 100 }   # fat frames - goroutine-per-conn territory
+          - { message-size: 1KiB,   connections: 1 }    # pure per-message overhead, cheap and diagnostic
+      latency:
+        duration: 60s               # extended latency observation window
+        pacing: spread
+        payload: [ random ]
+        compression: [ raw ]
+        cells:
+          - { message-size: 1KiB,  connections: 100,   rate: 50000 }
+          - { message-size: 1KiB,  connections: 1000,  rate: 50000 }
+          - { message-size: 1KiB,  connections: 10000, rate: 50000 } # connection-scaling curve
+          - { message-size: 32KiB, connections: 10000, rate: 25000 }
+          - { message-size: 64KiB, connections: 10000, rate: 12500 }
+      broadcast:
+        payload: [ random ]
+        compression: [ raw ]
+        cells:
+          - { message-size: 1KiB,  connections: 10000, rate: 10 } # 100k deliveries/s
+          - { message-size: 256B,  connections: 50000, rate: 1 } # 50k deliveries/s at wide fan-out
+          - { message-size: 16KiB, connections: 50000, rate: 1 } # 50k deliveries/s at wide fan-out
+      idle:
+        duration: 180s              # sustained idle population and settled memory
+        reps: 1
+        cells:
+          - { connections: 250000 }
+
+  # Churn soak: 10 minutes of connect/echo/local close against the two maws
+  # runtimes, recording failure phases and endpoint memory samples.
+  # These observations do not prove the absence of memory or fd leaks.
+  # This preset checks the two maws runtimes. Competitive cycle-rate numbers
+  # live in full's churn ladder.
+  # Launch: bench run --preset maws-leaks-check
+  maws-leaks-check:
+    base_epoll: maws-engine
+    base_gpc: maws-conn
+    reps: 1
+    duration: 600s
+    warmup: 0s
+    libs: [ maws-conn, maws-engine ]
+    workloads:
+      churn: { connections: [ 10000 ] }
+
+  smoke:
+    base_epoll: maws-engine
+    base_gpc: maws-conn
+    base_stream: maws-stream
+    reps: 2
+    duration: 1s
+    warmup: 200ms
+    libs: [ maws-conn, maws-engine, maws-stream, gorilla, gorilla-stream, coder, coder-stream, gws, nbio, fib, gobwas ]
+    workloads:
+      echo: { message-size: [ 1KiB, 64KiB ], payload: [ random ], compression: [ raw ] }
+      idle: { connections: [ 2000 ] }
+      broadcast: { message-size: [ 256B ], connections: [ 100 ], rate: 100, payload: [ random ], compression: [ raw ] }
+
+
+  # Quick comparison of throughput, tail latency, idle memory, broadcast and churn.
+  # Two repetitions provide directional results. Confirm changes with longer runs.
+  # Launch: bench run --preset pulse
+  pulse:
+    base_epoll: maws-engine
+    base_gpc: maws-conn
+    reps: 2
+    duration: 2s
+    warmup: 300ms
+    libs: [ maws-conn, maws-engine, gorilla, coder, gws, nbio, fib, gobwas ]
+    workloads:
+      echo:      { message-size: [ 4KiB, 64KiB, 1MiB ], connections: [ 1000 ], payload: [ random ], compression: [ raw ] }
+      latency:   { message-size: [ 4KiB, 64KiB ], connections: [ 1000 ], rate: 50000, pacing: spread, payload: [ random ], compression: [ raw ] }
+      idle:      { connections: [ 10000 ] }
+      broadcast: { message-size: [ 256B ], connections: [ 1000 ], rate: 100, payload: [ random ], compression: [ raw ] }
+      churn:     { connections: [ 512 ] }
+
+  
+  # Broad workload coverage with three repetitions per cell.
+  # Echo combinations are bounded by max-inflight-bytes. Broadcast measures
+  # delivery latency at explicit offered rates. Latency uses spread pacing.
+  # --pin separates physical-core groups for the server and load generator.
+  # Idle measures retained connection memory, and churn varies dial concurrency.
+  # Use `bench presets full` to inspect the resolved matrix.
+  # Launch: bench run --preset full --pin
+  full:
+    base_epoll: maws-engine
+    base_gpc: maws-conn
+    base_stream: maws-stream
+    reps: 3
+    duration: 3s
+    warmup: 1s
+    libs: [ maws-conn, maws-engine, maws-stream, gorilla, gorilla-stream, coder, coder-stream, gws, nbio, fib, gobwas ]
+    workloads:
+      echo:
+        message-size: [ 64B, 1KiB, 16KiB, 256KiB, 4MiB ]
+        connections: [ 1, 100, 1000, 5000, 10000, 30000 ]
+        max-inflight-bytes: 6GiB
+        payload: [ random ]
+        compression: [ raw ]
+      broadcast:
+        duration: 10s
+        payload: [ random ]
+        compression: [ raw ]
+        cells:
+          - { message-size: 256B,  connections: 1000,  rate: 100 }
+          - { message-size: 256B,  connections: 10000, rate: 10 }
+          - { message-size: 256B,  connections: 50000, rate: 1 }
+          - { message-size: 1KiB,  connections: 1000,  rate: 100 }
+          - { message-size: 1KiB,  connections: 10000, rate: 10 }
+          - { message-size: 1KiB,  connections: 50000, rate: 1 }
+          - { message-size: 16KiB, connections: 1000,  rate: 50 }
+          - { message-size: 16KiB, connections: 10000, rate: 5 }
+          - { message-size: 16KiB, connections: 50000, rate: 1 }
+      latency:
+        message-size: [ 1KiB, 32KiB, 64KiB ]
+        connections: [ 100, 1000, 10000 ]
+        rate: { 1KiB: 50000, 32KiB: 25000, 64KiB: 12500 }
+        pacing: spread
+        payload: [ random ]
+        compression: [ raw ]
+      idle: { connections: [ 10000, 100000, 250000 ] }
+      churn: { connections: [ 256, 1000, 10000 ] }
+
+  # Batch-pacing profile with complete periods and bounded burst sizes
+  full-latency-batch:
+    base_epoll: maws-engine
+    base_gpc: maws-conn
+    base_stream: maws-stream
+    reps: 5
+    duration: 16s
+    warmup: 3s
+    libs: [ maws-conn, maws-engine, maws-stream, gorilla, gorilla-stream, coder, coder-stream, gws, nbio, fib, gobwas ]
+    workloads:
+      latency:
+        pacing: batch
+        payload: [ random ]
+        compression: [ raw ]
+        cells:
+          - { message-size: 1KiB, connections: 100, rate: 50000 }
+          - { message-size: 1KiB, connections: 1000, rate: 50000 }
+          - { message-size: 1KiB, connections: 10000, rate: 50000 }
+          - { message-size: 32KiB, connections: 100, rate: 25000 }
+          - { message-size: 32KiB, connections: 1000, rate: 25000 }
+          - { message-size: 64KiB, connections: 100, rate: 12500 }
+          - { message-size: 64KiB, connections: 1000, rate: 12500 }
+
+  # Large synchronous bursts stress the load generator
+  latency-batch-client-stress:
+    base_epoll: maws-engine
+    base_gpc: maws-conn
+    base_stream: maws-stream
+    reps: 3
+    duration: 16s
+    warmup: 3s
+    libs: [ maws-conn, maws-engine, maws-stream, gorilla, gorilla-stream, coder, coder-stream, gws, nbio, fib, gobwas ]
+    workloads:
+      latency:
+        message-size: [ 32KiB, 64KiB ]
+        connections: [ 10000 ]
+        rate: { 32KiB: 25000, 64KiB: 12500 }
+        pacing: batch
+        payload: [ random ]
+        compression: [ raw ]
+
+  # Default stdlib compression cohort, at matched codec settings
+  # Launch: bench run --preset full-deflate
+  full-deflate:
+    base_epoll: maws-engine
+    base_gpc: maws-conn
+    base_stream: maws-stream
+    reps: 3
+    duration: 3s
+    warmup: 1s
+    libs: [ maws-conn, maws-engine, maws-stream, gorilla, gorilla-stream, coder, coder-stream, nbio, fib ]
+    workloads:
+      echo:
+        message-size: [ 4KiB, 64KiB, 1MiB ]
+        connections: [ 100, 1000 ]
+        payload: [ json, prose, random ]
+        compression: [ deflate ]
+
+  # Optional klauspost cohort with no Engine or streaming rival
+  # Launch: bench run --preset full-deflate-klauspost
+  full-deflate-klauspost:
+    base_epoll: maws-engine-klauspost
+    base_gpc: maws-conn-klauspost
+    base_stream: maws-stream-klauspost
+    reps: 3
+    duration: 3s
+    warmup: 1s
+    libs: [ maws-conn-klauspost, maws-engine-klauspost, maws-stream-klauspost, gws, gobwas ]
+    workloads:
+      echo:
+        message-size: [ 4KiB, 64KiB, 1MiB ]
+        connections: [ 100, 1000 ]
+        payload: [ json, prose, random ]
+        compression: [ deflate ]

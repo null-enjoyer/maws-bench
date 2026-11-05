@@ -1,0 +1,36 @@
+presets:
+  maws-vs-gws:
+    # The report reads each group against one library. Two of the three run here, so
+    # those two need a reference point (see PRESETS.md#baselines-and-colors).
+    base_epoll: maws-engine
+    base_gpc: gws
+    reps: 5
+    duration: 3s
+    warmup: 500ms
+    libs: [ maws-engine, gws ]
+    workloads:
+      echo:
+        message-size: [ 10KiB, 50KiB, 250KiB, 1MiB ]
+        connections:  [ 1000 ]
+        payload:      [ random ]
+        compression:  [ raw ]
+      broadcast:
+        duration:     30s
+        message-size: [ 1KiB ]
+        connections:  [ 10000 ]
+        rate:         10
+        payload:      [ random ]
+        compression:  [ raw ]
+  maws-vs-gws-deflate:
+    base_epoll: maws-engine-klauspost
+    base_gpc: gws
+    reps: 5
+    duration: 3s
+    warmup: 500ms
+    libs: [ maws-engine-klauspost, gws ]
+    workloads:
+      echo:
+        message-size: [ 10KiB, 50KiB, 250KiB, 1MiB ]
+        connections:  [ 1000 ]
+        payload:      [ json, prose, random ]
+        compression:  [ deflate ]

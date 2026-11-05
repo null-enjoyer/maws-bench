@@ -1,0 +1,104 @@
+# Test-only preset fixture. Exercises every schema mechanism the tests pin -
+# axis cross-products, max-inflight-bytes carving, pacing, per-workload
+# defaults, libs scoping - without referencing the shipping catalog
+# (presets.yml), so editing the real presets never breaks these tests.
+# Golden files (testdata/golden_fx-*.txt) pin the exact matrices; regen with
+# BENCH_REGEN=1 go test after editing this file.
+presets:
+  # Every workload with explicit axes: echo carves an over-budget corner
+  # (1MiB × 1000 = 1GiB > 512MiB) into an explicit skip plan; latency pins
+  # batch pacing into the plan fingerprint.
+  fx-all:
+    reps: 2
+    duration: 1s
+    warmup: 100ms
+    workloads:
+      echo:
+        message-size: [ 1KiB, 1MiB ]
+        connections: [ 1, 1000 ]
+        max-inflight-bytes: 512MiB
+        payload: [ random ]
+        compression: [ raw ]
+      broadcast: { message-size: [ 256B, 1KiB ], connections: [ 10, 100 ], rate: 500, payload: [ random ], compression: [ raw ] }
+      latency:   { message-size: [ 1KiB ], connections: [ 10, 100 ], rate: 1000, pacing: batch, payload: [ random ], compression: [ raw ] }
+      idle:      { connections: [ 50 ] }
+      churn:     { connections: [ 8 ] }
+
+  # Entirely partial specs - pins the per-workload defaults, including echo's
+  # size-adaptive connection count when `connections` is omitted.
+  fx-defaults:
+    reps: 1
+    duration: 1s
+    warmup: 0s
+    workloads:
+      echo: {}
+      broadcast: {}
+      latency: {}
+      idle: {}
+      churn: {}
+
+  # libs scoping + the payload × compression cross-product on one workload.
+  fx-deflate:
+    reps: 1
+    duration: 1s
+    warmup: 0s
+    libs: [ maws-engine, gws ]
+    workloads:
+      echo: { message-size: [ 4KiB ], connections: [ 10 ], payload: [ json, prose, random ], compression: [ raw, deflate ] }
+
+  # Single-provider scope over the full workload set: pins libs narrowing and a
+  # deflate echo through the matrix.
+  fx-child:
+    reps: 2
+    duration: 1s
+    warmup: 100ms
+    libs: [ maws-conn ]
+    workloads:
+      echo:      { message-size: [ 64KiB ], connections: [ 10 ], payload: [ random ], compression: [ deflate ] }
+      broadcast: { message-size: [ 256B, 1KiB ], connections: [ 10, 100 ], rate: 500, payload: [ random ], compression: [ raw ] }
+      latency:   { message-size: [ 1KiB ], connections: [ 10, 100 ], rate: 1000, pacing: batch, payload: [ random ], compression: [ raw ] }
+      idle:      { connections: [ 50 ] }
+      churn:     { connections: [ 8 ] }
+
+  # Explicit cells plus per-workload reps/duration overrides: echo carves an
+  # over-budget cell (1MiB x 1000 > 512MiB) into a skip and fills defaults for a
+  # partial cell, latency cells carry their own rate with a workload-scalar
+  # fallback, idle's duration sets the settle hold, churn overrides both knobs.
+  fx-cells:
+    reps: 3
+    duration: 2s
+    warmup: 100ms
+    libs: [ maws-conn ]
+    workloads:
+      echo:
+        max-inflight-bytes: 512MiB
+        payload: [ random ]
+        compression: [ raw ]
+        cells:
+          - { message-size: 1KiB, connections: 100 }
+          - { message-size: 1MiB, connections: 1000 }
+          - { message-size: 64KiB }
+      latency:
+        duration: 5s
+        reps: 1
+        rate: 700
+        payload: [ random ]
+        compression: [ raw ]
+        cells:
+          - { message-size: 1KiB, connections: 10, rate: 1000 }
+          - { message-size: 4KiB, connections: 100 }
+      broadcast:
+        payload: [ random ]
+        compression: [ raw ]
+        cells:
+          - { message-size: 256B, connections: 50, rate: 500 }
+      idle:
+        duration: 4s
+        reps: 1
+        cells:
+          - { connections: 25 }
+      churn:
+        reps: 2
+        duration: 3s
+        cells:
+          - { connections: 8 }

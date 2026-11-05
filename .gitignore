@@ -1,0 +1,9 @@
+/bench
+/results/
+/cmd/multihostcheck/
+*.test
+*.prof
+*.out
+__pycache__/
+/.bench-build-*/
+/.spec/

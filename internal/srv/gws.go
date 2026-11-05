@@ -1,0 +1,159 @@
+package srv
+
+import (
+	"net"
+	"net/http"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/lxzan/gws"
+)
+
+func init() { Register(gwsAdapter{}) }
+
+// gwsAdapter drives github.com/lxzan/gws through ReadLoop and OnMessage
+type gwsAdapter struct{}
+
+func (gwsAdapter) Name() string { return "gws" }
+
+func (gwsAdapter) Caps() Caps {
+	return Caps{
+		MaxMessageBytes:         1 << 40,
+		Compression:             true,
+		Deflate:                 klauspostDeflate(1),
+		CanStream:               false,
+		SafeCrossGoroutineWrite: true,
+		Notes:                   []string{"goroutine-per-connection ReadLoop with OnMessage callbacks"},
+	}
+}
+
+// maxReadPayload is the largest payload size gws accepts (its limit is an int)
+const maxReadPayload = 1<<31 - 1
+
+// payloadSize clamps an int64 message-size option into gws's int-sized payload
+// limit, treating negative values as zero
+func payloadSize(n int64) int {
+	if n > maxReadPayload {
+		return maxReadPayload
+	}
+	if n < 0 {
+		return 0
+	}
+	return int(n)
+}
+
+// upgrader builds a gws Upgrader bound to the event handler, with payload limit and optional deflate
+func (gwsAdapter) upgrader(handler gws.Event, opt Options) *gws.Upgrader {
+	limit := payloadSize(opt.MaxMessageSize)
+	so := &gws.ServerOption{ReadMaxPayloadSize: limit, WriteMaxPayloadSize: limit}
+	if opt.Compression {
+		so.PermessageDeflate = gws.PermessageDeflate{
+			Enabled: true, Level: compressionLevel, Threshold: 1,
+			ServerMaxWindowBits: 15, ClientMaxWindowBits: 15,
+		}
+	}
+	return gws.NewUpgrader(handler, so)
+}
+
+func (a gwsAdapter) ServeEcho(ln net.Listener, opt Options) (Handle, error) {
+	live := &atomic.Int64{}
+	return serveGWS(ln, a.upgrader(&gwsEcho{live: live}, opt), live)
+}
+
+func (a gwsAdapter) ServeBroadcast(ln net.Listener, opt Options) (Handle, error) {
+	live := &atomic.Int64{}
+	hub := &gwsHub{live: live, conns: map[*gws.Conn]struct{}{}}
+	return serveGWS(ln, a.upgrader(hub, opt), live)
+}
+
+func (a gwsAdapter) ServeIdle(ln net.Listener, opt Options) (Handle, error) {
+	live := &atomic.Int64{}
+	return serveGWS(ln, a.upgrader(&gwsIdle{live: live}, opt), live)
+}
+
+// serveGWS upgrades each request and blocks in gws's ReadLoop for the
+// connection's lifetime, dispatching to the handler's event callbacks
+func serveGWS(ln net.Listener, up *gws.Upgrader, live *atomic.Int64) (Handle, error) {
+	hs := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		socket, err := up.Upgrade(w, r)
+		if err != nil {
+			return
+		}
+		socket.ReadLoop()
+	})}
+	go func() { _ = hs.Serve(ln) }()
+	return &gwsHandle{hs: hs, live: live}, nil
+}
+
+type gwsHandle struct {
+	hs   *http.Server
+	live *atomic.Int64
+}
+
+func (h *gwsHandle) Live() int { return int(h.live.Load()) }
+
+func (h *gwsHandle) Close() error { return h.hs.Close() }
+
+// gwsEcho is the event handler for the echo workload: it writes each received
+// message straight back and releases the message buffer to the pool
+type gwsEcho struct {
+	gws.BuiltinEventHandler
+	live *atomic.Int64
+}
+
+func (h *gwsEcho) OnOpen(socket *gws.Conn) { h.live.Add(1) }
+
+func (h *gwsEcho) OnClose(socket *gws.Conn, err error) { h.live.Add(-1) }
+
+func (h *gwsEcho) OnMessage(socket *gws.Conn, msg *gws.Message) {
+	_ = socket.WriteMessage(msg.Opcode, msg.Bytes())
+	_ = msg.Close()
+}
+
+// gwsHub fans each message out to all other open sockets; gws writes are
+// concurrency-safe, so no per-conn write mutex is needed
+type gwsHub struct {
+	gws.BuiltinEventHandler
+	live  *atomic.Int64
+	mu    sync.RWMutex
+	conns map[*gws.Conn]struct{}
+}
+
+func (h *gwsHub) OnOpen(socket *gws.Conn) {
+	h.mu.Lock()
+	h.conns[socket] = struct{}{}
+	h.mu.Unlock()
+	h.live.Add(1)
+}
+
+func (h *gwsHub) OnClose(socket *gws.Conn, err error) {
+	h.mu.Lock()
+	delete(h.conns, socket)
+	h.mu.Unlock()
+	h.live.Add(-1)
+}
+
+func (h *gwsHub) OnMessage(socket *gws.Conn, msg *gws.Message) {
+	data := msg.Bytes()
+	h.mu.RLock()
+	for c := range h.conns {
+		if c == socket {
+			continue
+		}
+		_ = c.SetWriteDeadline(time.Now().Add(5 * time.Second))
+		_ = c.WriteMessage(msg.Opcode, data)
+	}
+	h.mu.RUnlock()
+	_ = msg.Close()
+}
+
+// gwsIdle is the idle-workload handler: tracks the live count, never reads or writes data
+type gwsIdle struct {
+	gws.BuiltinEventHandler
+	live *atomic.Int64
+}
+
+func (h *gwsIdle) OnOpen(socket *gws.Conn) { h.live.Add(1) }
+
+func (h *gwsIdle) OnClose(socket *gws.Conn, err error) { h.live.Add(-1) }
