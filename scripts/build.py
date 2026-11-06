@@ -38,7 +38,7 @@ def build(destination):
     sources = {}
     directory = None
     replacement = module.get("Replace", {})
-    if replacement and not replacement.get("Version"):
+    if module.get("Main") or (replacement and not replacement.get("Version")):
         directory = Path(module["Dir"])
         sources[LIBRARY] = source_snapshot(directory)
     stamp = base64.b64encode(json.dumps(sources, sort_keys=True, separators=(",", ":")).encode()).decode()

@@ -64,8 +64,12 @@ func TestInspectExecutableNeedsNoCheckout(t *testing.T) {
 	if err := validateLocalSources(e); err != nil {
 		t.Fatal(err)
 	}
-	if source := e.LocalSources[mawsModule]; source.Revision == "" || len(source.SHA256) != 64 {
-		t.Fatal("copied executable lost local source provenance")
+	for _, module := range e.Modules {
+		if module.Path == mawsModule && isLocalSource(module) {
+			if source := e.LocalSources[mawsModule]; source.Revision == "" || len(source.SHA256) != 64 {
+				t.Fatal("copied executable lost local source provenance")
+			}
+		}
 	}
 	if e.Name != "old-bench" {
 		t.Errorf("name = %q, want old-bench", e.Name)

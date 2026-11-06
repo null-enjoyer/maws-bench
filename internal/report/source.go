@@ -47,11 +47,18 @@ func localSources(settings map[string]string) (map[string]Source, error) {
 
 func validateLocalSources(e Executable) error {
 	for _, module := range e.Modules {
-		if module.Path == mawsModule && module.Replace != nil && module.Replace.Version == "" {
+		if module.Path == mawsModule && isLocalSource(module) {
 			if _, ok := e.LocalSources[mawsModule]; !ok {
 				return fmt.Errorf("local maws source provenance is missing; rebuild with python3 scripts/build.py")
 			}
 		}
 	}
 	return nil
+}
+
+func isLocalSource(module BuildModule) bool {
+	if module.Replace != nil {
+		return module.Replace.Version == ""
+	}
+	return module.Version == "" || module.Version == "(devel)"
 }

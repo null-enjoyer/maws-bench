@@ -5,23 +5,37 @@ GWS, nbio, fib and Gobwas.
 
 ## Run
 
-Requires Go 1.27.3+, Python 3 and Git checkouts of both repositories as siblings.
+Requires Go 1.27.3+ and Python 3. The maws version is declared in [go.mod](go.mod).
+For an unreleased or modified maws checkout, use [local development](#local-development).
 Use Linux for the full provider set and host diagnostics.
 
 ```sh
-git clone https://github.com/null-enjoyer/maws.git
 git clone https://github.com/null-enjoyer/maws-bench.git
 cd maws-bench
+go mod download all
 make build
 ./bench all --preset smoke
 ```
 
-The replacement in [go.mod](go.mod) selects `../maws`. `make build` records its revision,
-source digest and dirty state alongside the benchmark executable's own revision.
+`make build` records the executable's revision and dependency versions.
 Use `./bench presets` to list presets and `./bench run -h` for flags and provider keys.
 
 For high connection counts on Linux, see [host-setup.sh](host-setup.sh). It changes system-wide
 network settings until reboot and checks the file-descriptor limit.
+
+### Local development
+
+From the `maws-bench` checkout:
+
+```sh
+git clone https://github.com/null-enjoyer/maws.git ../maws
+go work init .
+go work edit -replace=github.com/null-enjoyer/maws=../maws
+make build
+```
+
+`go.work` and `go.work.sum` stay local. Workspace builds record the maws checkout's revision,
+source digest and dirty state. `GOWORK=off make build` selects the version from `go.mod`.
 
 ## Workloads and presets
 

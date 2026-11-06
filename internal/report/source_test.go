@@ -41,6 +41,19 @@ func TestLocalReplacementRequiresSourceStamp(t *testing.T) {
 	}
 }
 
+func TestWorkspaceDependencyRequiresSourceStamp(t *testing.T) {
+	for _, version := range []string{"", "(devel)"} {
+		e := Executable{Modules: []BuildModule{{Path: mawsModule, Version: version}}}
+		if err := validateLocalSources(e); err == nil {
+			t.Fatalf("unstamped workspace dependency accepted: version=%q", version)
+		}
+		e.LocalSources = map[string]Source{mawsModule: {Revision: "workspace-source", SHA256: strings.Repeat("ab", 32)}}
+		if err := validateLocalSources(e); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestLocalSourceProvenanceInReport(t *testing.T) {
 	e := Env{GitSHA: "harness", Executable: Executable{Dirty: true, LocalSources: map[string]Source{mawsModule: {Revision: "library", Dirty: true, SHA256: strings.Repeat("ab", 32)}}}}
 	projected := projectEnv(e, true)
