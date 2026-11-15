@@ -65,6 +65,8 @@ Use `./bench presets NAME` to inspect a preset's settings.
 
 ## Results
 
+See the [benchmark methodology](#measurement-notes) before comparing results.
+
 Each run creates `results/<UTC-ts>-<executable-revision>-<unique-id>/`. `--out DIR` changes the parent.
 Start with `health.json`, then open the self-contained `report.html` or read `report.md`.
 
