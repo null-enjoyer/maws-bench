@@ -5,7 +5,7 @@ GWS, nbio, fib and Gobwas.
 
 ## Run
 
-Requires Go 1.27.3+ and Python 3. The maws version is declared in [go.mod](go.mod).
+Requires Go 1.27.4+ and Python 3. The maws version is declared in [go.mod](go.mod).
 For an unreleased or modified maws checkout, use [local development](#local-development).
 Use Linux for the full provider set and host diagnostics.
 
