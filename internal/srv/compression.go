@@ -5,7 +5,7 @@ import (
 	"runtime/debug"
 
 	"github.com/null-enjoyer/maws"
-	"github.com/null-enjoyer/maws-bench/examples/klauspost"
+	"github.com/null-enjoyer/maws-bench/internal/klauspost"
 	"github.com/null-enjoyer/maws-bench/internal/result"
 )
 

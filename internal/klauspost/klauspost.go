@@ -1,4 +1,4 @@
-// Package klauspost is a copyable FlateFactory adapter for klauspost/compress
+// Package klauspost adapts klauspost/compress to maws.FlateFactory
 package klauspost
 
 import (
