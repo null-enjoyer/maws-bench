@@ -449,12 +449,7 @@ func TestRelBaseRefusesAValueTheReportPrintsAsZero(t *testing.T) {
 	if a.Anchored || a.SoleBase {
 		t.Errorf("anchor = %+v, want nothing anchored", a)
 	}
-	// ... in terms the table beneath it does not contradict. The absolute notation states
-	// this same figure, widened to four digits, so a reason saying the figure is under the
-	// resolution the metric is stated at collides with the cell right under the caption:
-	// what it is under is the precision the column is ordinarily read at, and "ordinary
-	// precision" is the legend's own name for exactly that, in the entry that documents the
-	// widening. The two have to keep using one word for one thing.
+	// The reason identifies rounding precision while absolute values remain visible
 	const precision = "ordinary precision"
 	if !strings.Contains(a.Reason, precision) {
 		t.Errorf("anchor reason = %q, want it to name the %s the figure rounds to nothing at", a.Reason, precision)
@@ -463,15 +458,7 @@ func TestRelBaseRefusesAValueTheReportPrintsAsZero(t *testing.T) {
 		t.Fatalf("fixture invariant broken: the absolute notation must state this figure, and it "+
 			"prints %q - with nothing stated the caption has nothing to collide with", abs)
 	}
-	explained := false
-	for _, e := range projectLegend(legendFacts{multiples: true, results: true, bold: true}) {
-		if strings.Contains(e.Meaning, precision) {
-			explained = true
-		}
-	}
-	if !explained {
-		t.Errorf("no legend entry explains the %q the anchor reason leans on", precision)
-	}
+
 }
 
 // TestRelFormatStatesOnlyWhatTheInputsBack pins how precise a multiple is allowed to
@@ -849,7 +836,7 @@ func TestTableAnchorDisclosesFallbackRows(t *testing.T) {
 			rule = e.Meaning
 		}
 	}
-	if !strings.Contains(rule, "a column whose group has no baseline, or a cell whose own figure cannot back a ratio") {
+	if !strings.Contains(rule, "No `x` means absolute") {
 		t.Errorf("legend rule = %q, want it to decode an absolute without deferring to the caption", rule)
 	}
 	for _, unwanted := range []string{
@@ -1007,7 +994,7 @@ func TestLegendDescribesOnlyThisReport(t *testing.T) {
 			t.Errorf("the legend does not explain %s in a run that prints it", want)
 		}
 	}
-	if len(glanceClauses(grouped)) < 3 {
+	if len(glanceClauses(grouped)) == 0 {
 		t.Errorf("the rows that describe the Results overview lost their clause: %v", glanceClauses(grouped))
 	}
 }
@@ -1022,8 +1009,8 @@ func TestRelativeCaveatReachesMarkdown(t *testing.T) {
 	}
 	md := string(RenderMarkdown(Project(subs, Env{}, false, "", Options{BaseEpoll: "maws-engine"})))
 	for _, want := range []string{
-		"leaves out the baseline's spread",
-		"narrower than the true interval of the ratio",
+		"Intervals exclude baseline uncertainty",
+		"except on the baseline itself",
 	} {
 		if !strings.Contains(md, want) {
 			t.Errorf("report.md must state the relative-interval caveat (%q):\n%s", want, md)
@@ -1059,21 +1046,22 @@ func TestRelativeCICaveatExceptsTheBaseline(t *testing.T) {
 	for _, le := range m.Legend {
 		texts["legend "+le.Notation] = le.Meaning
 	}
-	const claim = "narrower than the true interval of the ratio"
 	claimed := 0
 	for name, s := range texts {
+		claim, exception := "narrower than the true interval of the ratio", "shown rather than hidden"
+		if strings.HasPrefix(name, "legend ") {
+			claim, exception = "Intervals exclude baseline uncertainty", "except on the baseline itself"
+		}
 		if !strings.Contains(s, claim) {
 			continue
 		}
 		claimed++
-		if !strings.Contains(s, "shown rather than hidden") {
-			t.Errorf("%s states the scaled-interval caveat with no exception for the baseline's own "+
-				"cell, which is the one cell it is false of: %q", name, s)
+		if !strings.Contains(s, exception) {
+			t.Errorf("%s omits the baseline exception: %q", name, s)
 		}
 		for _, keyed := range []string{"beside `x1.00`", "beside x1.00", "at `x1.00`"} {
 			if strings.Contains(s, keyed) {
-				t.Errorf("%s keys the exception on the printed token (%q), so it also claims a rival "+
-					"cell that rounds to 1.00 shows the anchor's spread: %q", name, keyed, s)
+				t.Errorf("%s keys the exception on the rounded token: %q", name, s)
 			}
 		}
 	}

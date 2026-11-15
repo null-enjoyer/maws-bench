@@ -1193,98 +1193,36 @@ func methodologyCaveats() []string {
 	}
 }
 
-// projectLegend returns the reading-legend entries - the single source both render_md and
-// the client fold, so the two legends never drift. Notation/Meaning carry the md chrome
-// (**...**, backticks, "\|"); the client renders each as plain text.
-//
-// A run the facts say prints no multiple and has no Results overview gets neither notation
-// explained: a legend row for a notation the report does not use is a promise of figures a
-// reader will then look for, two lines above the report's own note saying it has none.
+// projectLegend explains the notations available in the report
 func projectLegend(f legendFacts) []LegendEntry {
-	// Two entries carry a clause about the Results overview, which a run with no grouped
-	// library does not have
-	tiedGap, loadLimitedGlance := " - there is no trustworthy winner to crown.", ""
-	if f.results {
-		tiedGap = " - there is no trustworthy winner to crown, and the Results row above may " +
-			"still state that pair's gap, marked ⚠."
-		// The figure is printed and a sound bound is still ranked: what is missing is a
-		// point to measure a gap from, not a value
-		loadLimitedGlance = " In the Results overview, `load-limited` is a baseline whose row the load " +
-			"generator limited: whatever the table shows for it, there is no point to state a gap from."
-	}
 	var out []LegendEntry
-	bold := []LegendEntry{
-		{Notation: "**bold**", Meaning: "The best value in each group. Two or more cells share the bold " +
-			"when their confidence intervals overlap (a statistical tie). When the leading value is " +
-			"⚠noisy or ⚠bimodal and no contender's interval is statistically tied with it, the group " +
-			"shows no bold at all" + tiedGap + " A single bold cell " +
-			"therefore has an interval disjoint from every contender's, decided on the unrounded " +
-			"values rather than the printed strings."},
-	}
-	multiples := []LegendEntry{
-		{Notation: "`x1.30`", Meaning: "A value as a multiple of its group's baseline library in the same " +
-			"row; the baseline reads `x1.00` and the direction comes from the table caption, so on a " +
-			"lower-is-better metric `x1.30` is 30% worse. Each group is normalised against its own " +
-			"baseline, so multiples from two groups are not comparable. A figure without an `x` is an " +
-			"absolute, kept where this report would not divide: a column whose group has no baseline, or " +
-			"a cell whose own figure cannot back a ratio. The `±` beside a multiple is that cell's " +
-			"own interval scaled by the same constant, so it leaves out the baseline's spread and is " +
-			"narrower than the true interval of the ratio; beside the baseline's own `x1.00` it is that " +
-			"spread, shown rather than hidden. `--values absolute` (or the values control in `report.html`) shows " +
-			"the raw figures, widening a column's ordinary precision to at least four significant digits " +
-			"so a multiple can be divided back out of them, to within its last digit."},
-	}
-	results := []LegendEntry{
-		{Notation: "`+30%` / `-18%` / `~tie`", Meaning: "In the Results overview, the gap between the group's " +
-			"baseline and the rival named in parentheses - the leader when the baseline does not lead, a " +
-			"member the table below bolds beside it when there is one, and its runner-up otherwise. " +
-			"`+30%` means the baseline is 30% better (faster, leaner) than " +
-			"that rival and `-30%` that the rival is 30% better than the baseline, on a scale unbounded in " +
-			"both directions - `-150%` means the rival is 2.5x as good. `~tie` replaces the figure when the " +
-			"two intervals overlap, `⚠` marks either side as noisy, and `or worse` marks a rival that is " +
-			"itself load-limited, whose true value can only be better than the figure it was measured at. " +
-			"Where either side's figure is not one this report divides by, the cell states what stands in " +
-			"the way instead of a percent - `(gorilla, bimodal)` for the rival, `(no gap: ...)` for the " +
-			"baseline. A cell that is just a library name had no rival produce a figure to state a gap " +
-			"against; `(no comparable rival)` says one did produce a figure that no view ranks."},
-	}
-	rest := []LegendEntry{
-		{Notation: "`±x%` / `(range)`", Meaning: "`±x%` is the median-CI half-width as a % of that cell's own " +
-			"median, over the kept reps only, and reads the same beside an absolute or a multiple. " +
-			"`(range)` marks the small-n order-statistic CI - simply the min-max of " +
-			"kept reps (93.75% coverage at n=5 when nothing was dropped, less at smaller n); plain `±x%` " +
-			"is a bootstrap 95% CI (n>5)."},
-		{Notation: "`⚠noisy`", Meaning: "A high-variance cell (pre-filter CV, filtered outliers, or bimodality)."},
-		{Notation: "`[k/n reps filtered]` / `[n=k/n]`", Meaning: "Effective sample count: the outlier filter set aside " +
-			"some reps (routine variance control), or some reps did not finish OK; the ± there covers only the kept " +
-			"reps, while the bold is decided on an interval widened back to the pre-filter range."},
-		{Notation: "`hi \\| lo ⚠bimodal (a+b reps)`", Meaning: "Both cluster medians of a bimodal cell with the " +
-			"rep count per mode; a single median there would be a mixture statistic that can sit between " +
-			"the modes."},
-		{Notation: "`≈0 B` / `≈0`", Meaning: "A per-op allocation below the harness measurement floor " +
-			"(control-plane overhead inside the window); ±/⚠noisy are suppressed there."},
-		{Notation: "`✗ skip (why)` / `✗ fail (why)`", Meaning: "The cell produced no usable measurement: `skip` never " +
-			"ran it (a capability the library lacks, or a run budget), `fail` ran it and errored or completed with unusable data."},
-		{Notation: "`▲ server_saturated`", Meaning: "A cell whose every rep tripped the server-saturation gate: " +
-			"its percentiles measure server queue depth, not library latency, so no value is shown or ranked."},
-		{Notation: "`(floor)` / `(ceiling)` / `(under-load)` / `~ client_bound` / `load-limited`",
-			Meaning: "The load generator, not the server, set what this cell measured. `(floor)` and " +
-				"`(ceiling)` are sound one-sided bounds - the true value is no worse than shown - and are " +
-				"still ranked; `(under-load)` is a figure the under-loaded generator flattered (a systematic " +
-				"bias, not run-to-run uncertainty), shown for transparency and excluded from ranking; " +
-				"`~ client_bound` produced no figure at all." + loadLimitedGlance},
-		{Notation: "`-`", Meaning: "The library did not run that cell."},
-	}
 	if f.bold {
-		out = append(out, bold...)
+		out = append(out, LegendEntry{Notation: "**bold**", Meaning: "Group best or statistical tie (overlapping intervals). An uncertain, untied leader gets no bold at all."})
 	}
 	if f.multiples {
-		out = append(out, multiples...)
+		out = append(out, LegendEntry{Notation: "`x1.30`", Meaning: "Value / group baseline (`x1.00`). Compare only within a group. No `x` means absolute. " +
+			"Intervals exclude baseline uncertainty, except on the baseline itself."})
 	}
 	if f.results {
-		out = append(out, results...)
+		out = append(out, LegendEntry{Notation: "`+30%` / `-18%` / `~tie`", Meaning: "In the Results overview, positive favors the baseline, negative favors the named rival. " +
+			"`~tie`: overlapping intervals. `or worse`: a bound on the comparison."})
 	}
-	return append(out, rest...)
+	loadLimited := "Load-generator limit. `(floor)`/`(ceiling)` are ranked bounds: actual performance may be better. " +
+		"`(under-load)` is unranked. `client_bound` has no value."
+	if f.results {
+		loadLimited += " `load-limited`: no Results comparison."
+	}
+	return append(out, []LegendEntry{
+		{Notation: "`±x%` / `(range)`", Meaning: "Interval half-width relative to the median. `(range)`: retained-run min-max (2-5 runs). Otherwise: bootstrap 95% CI (>5 runs)."},
+		{Notation: "`⚠noisy`", Meaning: "High variability, filtered outliers or multiple clusters."},
+		{Notation: "`[k/n reps filtered]` / `[n=k/n]`", Meaning: "Outliers dropped, or retained/attempted count. Intervals use retained runs. Ranking also checks the full range."},
+		{Notation: "`hi \\| lo ⚠bimodal (a+b reps)`", Meaning: "Two distinct clusters, shown as medians and repeat counts."},
+		{Notation: "`≈0 B` / `≈0`", Meaning: "Below the allocation measurement floor, not a proven zero."},
+		{Notation: "`✗ skip (why)` / `✗ fail (why)`", Meaning: "Skip: not run. Fail: unusable measurement. Reason in parentheses."},
+		{Notation: "`▲ server_saturated`", Meaning: "Server backlog exceeded the allowed limit. Excluded from ranking."},
+		{Notation: "`(floor)` / `(ceiling)` / `(under-load)` / `~ client_bound` / `load-limited`", Meaning: loadLimited},
+		{Notation: "`-`", Meaning: "The library did not run this case."},
+	}...)
 }
 
 // groupByWorkload buckets summaries by workload key, preserving input order within
