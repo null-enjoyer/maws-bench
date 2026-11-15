@@ -33,6 +33,7 @@ type CellSummary struct {
 	NegotiatedExt    string                  `json:"negotiated_ext,omitempty"`
 	Diagnostics      []string                `json:"diagnostics,omitempty"`
 	NUnobserved      int                     `json:"n_unobserved_accounting,omitempty"`
+	AccountingIssues bool                    `json:"accounting_issues,omitempty"`
 }
 
 // cellKey identifies a cell uniquely, including the library
@@ -248,6 +249,7 @@ func aggregate(results []result.Result) []CellSummary {
 			Status:        rollupStatus(len(g.ok), g.nFail, g.nCB, g.nSS, g.nSkip),
 		}
 		cs.Diagnostics, cs.NUnobserved = summarizeAccounting(g.runs)
+		cs.AccountingIssues = hasAccountingIssues(g.runs)
 		if len(g.ok) > 0 {
 			seed := seedForKey(k)
 			for _, m := range metricsForWorkload(g.cell.Workload, g.cell.Compress) {

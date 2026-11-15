@@ -339,3 +339,38 @@ func TestChurnDiagnosticsCountFailuresWithoutChangingEligibility(t *testing.T) {
 		t.Fatal("HTML lost diagnostic notes")
 	}
 }
+
+func TestCleanAccountingStaysInJSON(t *testing.T) {
+	runs := []result.Result{
+		{Cell: result.Cell{Lib: "maws-engine", Workload: "churn", Conns: 1}, Status: result.OK, Ops: 10,
+			Churn: &result.ChurnAccounting{Attempts: 10}},
+		{Cell: result.Cell{Lib: "maws-engine", Workload: "idle", Conns: 1}, Status: result.OK, Ops: 1,
+			Idle: &result.IdleAccounting{Requested: 1, Established: 1, Live: 1, ReachedLive: true}},
+		{Cell: result.Cell{Lib: "maws-engine", Workload: "broadcast", Conns: 1}, Status: result.OK, Ops: 1,
+			Broadcast: &result.BroadcastAccounting{ExpectedDeliveries: 1, DeliveredInWindow: 1, Published: 1, ScheduledPublishes: 1}},
+		{Cell: result.Cell{Lib: "maws-engine", Workload: "latency", Conns: 1}, Status: result.OK, Ops: 1,
+			Latency: &result.LatencyAccounting{ScheduleVersion: 1, Planned: 1, Started: 1, Written: 1, Received: 1}},
+	}
+	summaries := aggregate(runs)
+	for _, s := range summaries {
+		if len(s.Diagnostics) == 0 || s.Status != string(result.OK) {
+			t.Fatalf("missing clean accounting: %+v", s)
+		}
+	}
+	m := Project(summaries, Env{}, false, "", Options{BaseEpoll: "maws-engine"})
+	html, err := RenderHTML(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, rendered := range []string{string(RenderMarkdown(m)), string(html)} {
+		for _, detail := range []string{"observed reps:", "scheduled reps:", "completed cycles="} {
+			if strings.Contains(rendered, detail) {
+				t.Errorf("clean report contains %q", detail)
+			}
+		}
+	}
+	data, err := json.Marshal(summaries)
+	if err != nil || !strings.Contains(string(data), "completed cycles=10") {
+		t.Fatalf("JSON lost accounting: %s, %v", data, err)
+	}
+}

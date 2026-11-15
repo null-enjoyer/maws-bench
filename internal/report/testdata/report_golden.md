@@ -159,7 +159,7 @@ _allocs/op (lower is better). Multiples of each group's baseline where one could
 | --- | --- | --- | --- |
 |  / 0B | **x1.00** ±2% (range) | ▲ server_saturated (queue p99 9.2ms) | - |
 
-> Measures completed dial/echo/local close cycles. Cycle percentiles include connect, upgrade, probe write, echoed-probe read and local transport close.
+> A cycle includes connect, upgrade, echo and local close.
 
 ## Footnotes & disclosed asymmetries
 

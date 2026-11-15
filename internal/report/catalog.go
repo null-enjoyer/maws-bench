@@ -119,8 +119,7 @@ var workloadCatalog = map[string]workloadPresentation{
 			{"allocs_per_op", "allocs/op", true},
 		},
 		notes: []string{
-			"Measures completed dial/echo/local close cycles. Cycle percentiles include connect, upgrade, " +
-				"probe write, echoed-probe read and local transport close.",
+			"A cycle includes connect, upgrade, echo and local close.",
 		},
 	},
 }

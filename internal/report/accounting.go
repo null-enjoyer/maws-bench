@@ -315,19 +315,31 @@ func intRange(values []int) string {
 	return fmt.Sprintf("%d-%d", lo, hi)
 }
 
+func hasAccountingIssues(runs []result.Result) bool {
+	for _, r := range runs {
+		if r.Status != result.OK && r.Status != result.Skip || r.Fails > 0 {
+			return true
+		}
+	}
+	return errorSamplesNote(runs) != ""
+}
+
 func accountingNotes(wl string, summaries []CellSummary) []string {
 	_, varying := buildRows(summaries)
 	var notes []string
 	unobserved := false
 	for _, s := range summaries {
 		unobserved = unobserved || s.NUnobserved > 0
+		if !s.AccountingIssues && s.NFail == 0 && s.NClientBound == 0 && s.NServerSat == 0 {
+			continue
+		}
 		label := libLabel(s.Cell.Lib) + " (" + rowLabel(s.Cell, varying) + "): "
 		for _, note := range s.Diagnostics {
 			notes = append(notes, label+note)
 		}
 	}
 	if unobserved {
-		notes = append(notes, "Some "+wl+" records have no structured accounting (legacy data or a run that stopped before observation). Their stored status is retained. Missing population, delivery or failure-stage observations cannot be reconstructed from methodology footnotes.")
+		notes = append(notes, "Some "+wl+" records lack accounting data. Their stored status is retained. Missing observations cannot be reconstructed. See raw.jsonl and summary.json.")
 	}
 	return notes
 }
