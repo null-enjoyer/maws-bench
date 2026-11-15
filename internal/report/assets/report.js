@@ -748,16 +748,21 @@
       legSec.appendChild(lt);
       root.appendChild(legSec);
     }
-    // Results: the Go-written caption (which metric each row is about, and how to read a
-    // cell), then a stable container the effect re-renders. Without the caption a cell's
-    // "+18% (gws)" names no quantity - the same sentence report.md carries. With no group
-    // there is no summary cell to render, and the projection's note stands in place of the
-    // section - the same decision, off the same model fields, as the Markdown fold.
+    // Results show the comparison rule and one metric per workload
     if (MODEL.groups.length && MODEL.glance && MODEL.glance.length) {
       var resSec = sectionDetails("Results");
       if (MODEL.glance_caption) {
         resSec.appendChild(el("p", { class: "note small" }, mdInlineNodes(MODEL.glance_caption)));
       }
+      var metrics = el("ul", { class: "note small glance-metrics" });
+      var seen = new Set();
+      MODEL.glance.forEach(function (row) {
+        if (seen.has(row.workload)) return;
+        seen.add(row.workload);
+        metrics.appendChild(el("li", { text: row.title + ": " + row.metric.label +
+          " (" + (row.metric.lower_better ? "lower" : "higher") + " is better)" }));
+      });
+      resSec.appendChild(metrics);
       resSec.appendChild(el("div", { id: "glance-container" }));
       root.appendChild(resSec);
     } else if (MODEL.glance_note) {
@@ -914,11 +919,8 @@
     MODEL.workloads.forEach(function (wv) {
       var sec = el("details", { class: "sec", open: "", "data-workload": wv.key });
       sec.appendChild(el("summary", { text: wv.title }));
-      // one line, mirroring mdGroupCaption: the fixed params ride on the groups sentence
-      var cap = groupCaption(wv.columns);
-      if (cap && wv.caption) cap += "; all cells " + wv.caption;
-      else if (!cap && wv.caption) cap = "All cells: " + wv.caption;
-      if (cap) sec.appendChild(el("p", { class: "note small", text: cap + "." }));
+      var groups = groupDetails(wv.columns, wv.caption);
+      if (groups.children.length) sec.appendChild(groups);
 
       // Per-workload overview line charts at the top of the section: the headline metric
       // per group (one panel each, in group order). The per-metric detail
@@ -1024,37 +1026,14 @@
   // offer that notation as the way to see multiples
   function factsDivide(f) { return f.anchored.length > 0; }
 
-  // valuesCaption states the notation one table is in. Both notations are folded from one
-  // set of facts, exactly as mdValuesCaption folds them, so the absolute caption offers the
-  // relative notation for the columns that notation really divides and no others.
+  // valuesCaption identifies relative values and any absolute-only columns
   function valuesCaption(wv, table, state) {
+    if (state.absolute) return "";
     var f = tableValuesFacts(wv, table, state);
-    // Nothing to say about the notation at all - no group of this table has a baseline and
-    // no column of it stays absolute for want of one - so no caption in either notation,
-    // pointer included. mdValuesCaption returns here too
-    if (!factsDivide(f) && !f.orphaned.length) return "";
-    return (state.absolute ? absoluteParts(f) : relativeParts(f)).join(" ");
-  }
-
-  // relativeParts mirrors valuesFacts.relativeParts in render_md.go: one sentence naming
-  // what each group is read against, the columns that carry no baseline, and the way to the
-  // raw figures. The per-cell rules are the legend's, stated once for the report.
-  function relativeParts(f) {
-    if (!factsDivide(f)) return ["Absolutes in " + f.orphaned.join(", ") + " in either notation."];
-    var s = "Multiples of each group's baseline where one could anchor (" + f.anchored.join("; ") + ")";
-    if (f.orphaned.length) s += ", absolutes in " + f.orphaned.join(", ");
-    // The Markdown twin names the flag here; this surface names the control instead
-    return [s + "; the values switch above shows the raw figures."];
-  }
-
-  // absoluteParts mirrors valuesFacts.absoluteParts in render_md.go: one sentence stating
-  // what the other notation would divide here, and nothing beyond that
-  function absoluteParts(f) {
-    if (!factsDivide(f)) return ["Absolutes in " + f.orphaned.join(", ") + " in either notation."];
-    var s = "Absolutes; the values switch above divides each group by its baseline where one could anchor (" +
-      f.anchored.join("; ") + ")";
-    if (f.orphaned.length) s += ", and keeps absolutes in " + f.orphaned.join(", ");
-    return [s + "."];
+    var parts = [];
+    if (factsDivide(f)) parts.push("Relative to " + f.anchored.join(", ") + ".");
+    if (f.orphaned.length) parts.push("Absolute values: " + f.orphaned.join(", ") + ".");
+    return parts.join(" ");
   }
 
   // pageDivides asks the per-table question of the whole document: under the current
@@ -1077,15 +1056,20 @@
     return "relative shows each value as a multiple of its group's baseline; absolute shows the raw figures";
   }
 
-  function groupCaption(cols) {
+  function groupDetails(cols, caption) {
     var present = {}; cols.forEach(function (c) { present[c] = true; });
-    var parts = [];
+    var list = el("ul", { class: "note small groups-list" });
+    function add(label, values) {
+      var members = el("ul");
+      values.forEach(function (value) { members.appendChild(el("li", { text: value })); });
+      list.appendChild(el("li", {}, [el("strong", { text: label }), members]));
+    }
     MODEL.groups.forEach(function (g) {
       var members = g.members.filter(function (m) { return present[m]; }).map(libLabel);
-      if (members.length) parts.push(g.label + " - " + members.join(" · "));
+      if (members.length) add(g.label, members);
     });
-    if (!parts.length) return "";
-    return "Groups (best in each in bold): " + parts.join("; ");
+    if (caption) add("All cells", caption.split(/ · |, /));
+    return list;
   }
   function supportingCaption(wv, md) {
     return md.label + " (" + (md.lower_better ? "lower" : "higher") + " is better)";

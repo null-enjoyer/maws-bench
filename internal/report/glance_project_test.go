@@ -131,8 +131,8 @@ func TestGlanceCaptionDoesNotDenyTheFigureTheTablePrints(t *testing.T) {
 			"load-limited baseline, got %+v", tc)
 	}
 
-	if !strings.Contains(m.GlanceCaption, "no gap to state") {
-		t.Errorf("the Results caption must key its escape clause on the missing gap, got %q", m.GlanceCaption)
+	if !strings.Contains(m.GlanceCaption, "where available") {
+		t.Errorf("the Results caption must allow an unavailable comparison, got %q", m.GlanceCaption)
 	}
 	// The phrasings that deny the figure. Not exhaustive - what it pins is that the clause
 	// is not written as a claim about what the baseline measured.

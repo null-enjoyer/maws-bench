@@ -155,14 +155,23 @@ func mdOverview(b *strings.Builder, m Model) {
 		if k := groupKind(grp.Label); k != "" {
 			split = " (by " + k + ")"
 		}
-		fmt.Fprintf(b, "- **%s**%s - %s\n", grp.Label, split, strings.Join(labels, " · "))
+		fmt.Fprintf(b, "- **%s**%s:\n", grp.Label, split)
+		for _, label := range labels {
+			baseline := ""
+			if label == libLabel(m.Baselines[grp.Label]) {
+				baseline = " (baseline)"
+			}
+			fmt.Fprintf(b, "  - %s%s\n", label, baseline)
+		}
 	}
 	// The columns in no group are listed too, or the count above cannot be reconciled with
 	// the bullets and a reader has no name for the columns that stay absolute in every
 	// notation
 	if len(loose) > 0 {
-		fmt.Fprintf(b, "- **%s** - %s (in no group, so no baseline normalises them)\n",
-			groupChartLabel(""), strings.Join(loose, " · "))
+		fmt.Fprintf(b, "- **%s** (no baseline):\n", groupChartLabel(""))
+		for _, label := range loose {
+			fmt.Fprintf(b, "  - %s\n", label)
+		}
 	}
 	b.WriteString("\n")
 
@@ -211,6 +220,20 @@ func mdAtAGlance(b *strings.Builder, glance []GlanceRow, groups []GroupDef, capt
 	if caption != "" {
 		fmt.Fprintf(b, "_%s_\n\n", caption)
 	}
+
+	seen := map[string]bool{}
+	for _, row := range glance {
+		if seen[row.Workload] {
+			continue
+		}
+		seen[row.Workload] = true
+		direction := "higher is better"
+		if row.Metric.LowerBetter {
+			direction = "lower is better"
+		}
+		fmt.Fprintf(b, "- %s: %s (%s)\n", row.Title, row.Metric.Label, direction)
+	}
+	b.WriteString("\n")
 
 	header := make([]string, 0, 2+len(groups))
 	header = append(header, "workload", "params")
@@ -294,31 +317,19 @@ func mdCaptionLine(b *strings.Builder, sentences ...string) {
 	fmt.Fprintf(b, "_%s_\n\n", strings.Join(kept, " "))
 }
 
-// mdValuesCaption states the notation one table is in, off the anchor facts the projection
-// decided. Both notations are folded from the same facts by the same code, so neither
-// caption can promise what the other does not print: the absolute one offers the relative
-// notation for exactly the columns that notation divides, and says where it divides none of
-// this table.
+// mdValuesCaption identifies relative values and any absolute-only columns
 func mdValuesCaption(cols []string, t MetricTable, view mdView) string {
+	if view.absolute {
+		return ""
+	}
 	f := tableValuesFacts(cols, t, view.baselines)
-	// Nothing to say about the notation at all - no group of this table has a baseline, and
-	// no column of it stays absolute for want of one. A pointer to the other notation would
-	// be claiming this table is in one, in either direction.
 	if f.empty() {
 		return ""
 	}
-	parts := f.relativeParts()
-	if view.absolute {
-		parts = f.absoluteParts()
-	}
-	return strings.Join(parts, " ")
+	return strings.Join(f.relativeParts(), " ")
 }
 
-// valuesFacts is how one table reads under one baseline choice, decided once for both
-// notations: which groups' columns are divided, which keep absolutes and why, which rows
-// fall back anyway, and whether an anchor is itself noisy. The two value captions are two
-// wordings of this one fold, which is what keeps the absolute one from promising multiples
-// the relative one does not print. assets/report.js mirrors it, string for string.
+// valuesFacts identifies baselines and absolute-only columns in relative mode
 type valuesFacts struct {
 	anchored []string // "event loop - maws-engine": the group's columns are read against that baseline
 	orphaned []string // "goroutine per conn (maws-conn did not run this table)"
@@ -368,35 +379,16 @@ func tableValuesFacts(cols []string, t MetricTable, baselines map[string]string)
 	return f
 }
 
-// relativeParts is the caption of a table shown as multiples: one sentence naming what each
-// group is read against, the columns that carry no baseline, and the way to the raw figures.
-// The per-cell rules - a multiple always starts with "x", a cell the baseline could not
-// anchor keeps its absolute - are the legend's, stated once for the report.
+// relativeParts identifies relative values and exceptions with their reasons
 func (f valuesFacts) relativeParts() []string {
-	if !f.divides() {
-		return []string{fmt.Sprintf("Absolutes in %s in either notation.", strings.Join(f.orphaned, ", "))}
+	var parts []string
+	if f.divides() {
+		parts = append(parts, "Relative to "+strings.Join(f.anchored, ", ")+".")
 	}
-	s := fmt.Sprintf("Multiples of each group's baseline where one could anchor (%s)",
-		strings.Join(f.anchored, "; "))
 	if len(f.orphaned) > 0 {
-		s += fmt.Sprintf(", absolutes in %s", strings.Join(f.orphaned, ", "))
+		parts = append(parts, "Absolute values: "+strings.Join(f.orphaned, ", ")+".")
 	}
-	return []string{s + "; `--values absolute` shows the raw figures."}
-}
-
-// absoluteParts is the caption of a table shown as raw figures: one sentence stating what
-// the other notation would divide here, so a reader who flips the switch is not promised
-// multiples this table does not print.
-func (f valuesFacts) absoluteParts() []string {
-	if !f.divides() {
-		return []string{fmt.Sprintf("Absolutes in %s in either notation.", strings.Join(f.orphaned, ", "))}
-	}
-	s := fmt.Sprintf("Absolutes; `--values relative` divides each group by its baseline where one "+
-		"could anchor (%s)", strings.Join(f.anchored, "; "))
-	if len(f.orphaned) > 0 {
-		s += fmt.Sprintf(", and keeps absolutes in %s", strings.Join(f.orphaned, ", "))
-	}
-	return []string{s + "."}
+	return parts
 }
 
 // mdSupportingCaption is the "<label> (<dir> is better)." sentence above a supporting table
@@ -408,39 +400,27 @@ func mdSupportingCaption(md MetricDef) string {
 	return fmt.Sprintf("%s (%s is better).", md.Label, dir)
 }
 
-// mdGroupCaption re-derives the "_Groups: ... Best value in each group in **bold**._" line
-// from the present columns and the comparison groups - presentation chrome, no ranking
-// decision. The fixed-params sentence rides on it rather than taking a line of its own.
+// mdGroupCaption lists present group members and fixed workload parameters
 func mdGroupCaption(b *strings.Builder, cols []string, fixedParams string) {
-	present := map[string]bool{}
-	for _, l := range cols {
-		present[l] = true
-	}
-	var parts []string
 	for _, grp := range comparisonGroups {
-		var members []string
-		for _, l := range grp.members {
-			if present[l] {
-				members = append(members, libLabel(l))
-			}
-		}
+		members := groupMembers(grp, cols)
 		if len(members) == 0 {
 			continue
 		}
-		parts = append(parts, fmt.Sprintf("%s - %s", grp.label, strings.Join(members, " · ")))
-	}
-	fixed := ""
-	if fixedParams != "" {
-		fixed = "; all cells " + fixedParams
-	}
-	if len(parts) == 0 {
-		if fixed == "" {
-			return
+		fmt.Fprintf(b, "- **%s**:\n", grp.label)
+		for _, member := range members {
+			fmt.Fprintf(b, "  - %s\n", libLabel(member))
 		}
-		mdCaptionLine(b, "All cells: "+fixedParams+".")
-		return
 	}
-	mdCaptionLine(b, fmt.Sprintf("Groups (best in each in **bold**): %s%s.", strings.Join(parts, "; "), fixed))
+	if fixedParams != "" {
+		b.WriteString("- **All cells**:\n")
+		for _, parameter := range strings.Split(fixedParams, " · ") {
+			for _, detail := range strings.Split(parameter, ", ") {
+				fmt.Fprintf(b, "  - %s\n", detail)
+			}
+		}
+	}
+	b.WriteString("\n")
 }
 
 // mdTable folds one metric table into Markdown: a header row of "params" +

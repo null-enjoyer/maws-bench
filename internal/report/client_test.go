@@ -706,33 +706,17 @@ func TestClientValuesCaptionMatchesMarkdown(t *testing.T) {
 			want[mode.key] = append(want[mode.key], normaliseCaption(b.String()))
 		}
 	}
-	// The absolute caption has a branch per anchor shape, and it is the branch that promises
-	// the other notation - so the fixture has to reach all of them or the comparison is only
-	// about the shapes it happens to contain. Each clause here is one branch of absoluteParts.
-	for _, clause := range []string{
-		"divides each group by its baseline where one could anchor", // some columns really are divided
-		"in either notation", // columns absolute whichever it is
-	} {
-		if !strings.Contains(strings.Join(want["absolute"], " "), clause) {
-			t.Fatalf("fixture invariant broken: no table reaches the absolute caption branch %q, so "+
-				"the surfaces are not compared on it", clause)
+	for _, caption := range want["absolute"] {
+		if caption != "" {
+			t.Fatalf("absolute mode has a redundant caption: %q", caption)
 		}
 	}
-	// Each caption is one sentence with an optional trailing clause, so the place the two
-	// renderers could still order things differently is a caption that carries both the
-	// anchored groups and the orphaned ones. Both notations are checked for one such caption.
-	for _, pair := range []struct{ mode, first, second string }{
-		{"relative", "Multiples of each group's baseline where one could anchor", ", absolutes in "},
-		{"absolute", "divides each group by its baseline where one could anchor", ", and keeps absolutes in "},
-	} {
-		carried := false
-		for _, s := range want[pair.mode] {
-			carried = carried || (strings.Contains(s, pair.first) && strings.Contains(s, pair.second))
-		}
-		if !carried {
-			t.Fatalf("fixture invariant broken: no %s caption carries both %q and %q, so the order the "+
-				"two renderers put them in is not compared", pair.mode, pair.first, pair.second)
-		}
+	mixed := false
+	for _, caption := range want["relative"] {
+		mixed = mixed || (strings.Contains(caption, "Relative to ") && strings.Contains(caption, "Absolute values: "))
+	}
+	if !mixed {
+		t.Fatal("fixture must cover relative values with absolute-only columns")
 	}
 	blob, err := json.Marshal(want)
 	if err != nil {
@@ -796,30 +780,9 @@ module.exports = function (T, MODEL, eq, cellsOf, page) {
 `)
 }
 
-// normaliseCaption strips what is medium rather than sentence from a Markdown values
-// caption: the italic wrapper, the backtick chrome, and the flag name the HTML states as
-// its own switch. What is left is the wording both surfaces must agree on. A flag name is
-// lowercase wherever it stands; the prose that replaces it is a sentence's worth of words,
-// so its case is decided by where it sits - which is a property of the position and not of
-// the flag, since either flag can open a caption's last sentence or sit inside one. Reading
-// the position here rather than pairing a case to each flag is what makes a caption that
-// moves one fail this comparison instead of passing on a silently recased sentence.
+// normaliseCaption removes Markdown styling for comparison with DOM text
 func normaliseCaption(md string) string {
-	txt := strings.Trim(strings.TrimSpace(md), "_")
-	for _, flag := range []string{"`--values absolute`", "`--values relative`"} {
-		for {
-			i := strings.Index(txt, flag)
-			if i < 0 {
-				break
-			}
-			prose := "the values switch above"
-			if i == 0 || strings.HasSuffix(txt[:i], ". ") {
-				prose = "The values switch above"
-			}
-			txt = txt[:i] + prose + txt[i+len(flag):]
-		}
-	}
-	return strings.TrimSpace(strings.ReplaceAll(txt, "`", ""))
+	return strings.ReplaceAll(strings.Trim(strings.TrimSpace(md), "_"), "`", "")
 }
 
 // glanceClientModel is a projected model whose Results rows carry every shape the two
@@ -1052,6 +1015,17 @@ module.exports = function (T, MODEL, eq, cellsOf, page) {
   eq(!!resSec, true, "the Results section exists");
   eq(resSec.children[1].textContent, want.caption,
      "the Results caption is the same sentence report.md carries");
+  const seenMetrics = new Set();
+  const expectedMetrics = MODEL.glance.filter(function (row) {
+    if (seenMetrics.has(row.workload)) return false;
+    seenMetrics.add(row.workload);
+    return true;
+  }).map(function (row) {
+    return row.title + ": " + row.metric.label + " (" +
+      (row.metric.lower_better ? "lower" : "higher") + " is better)";
+  });
+  eq(resSec.querySelectorAll("ul.glance-metrics")[0].children.map(li => li.textContent),
+     expectedMetrics, "Results lists each measured metric exactly once");
 
   // Footnotes: one caveat list, folded from the model on both surfaces
   const foot = page.q("div.footnotes")[0];
@@ -2113,19 +2087,23 @@ module.exports = function (T, MODEL, eq, cellsOf, page) {
   want.workloads.forEach(function (key, wi) {
     const sec = page.q('details[data-workload="' + key + '"]')[0];
     eq(!!sec, true, "the " + key + " section exists");
-    // The group caption is the section's first note paragraph, as report.md's is its
-    // first line under the heading
-    eq(sec.querySelectorAll("p.note.small")[0].textContent, want.captions.group[wi],
-       "the " + key + " group caption reads exactly what report.md prints");
+    // Group members and fixed parameters share the same list hierarchy in both views
+    const list = sec.querySelectorAll("ul.groups-list")[0];
+    const text = list ? list.children.map(function (item) {
+      return "- " + item.children[0].textContent + ":\n" + item.children[1].children.map(function (member) {
+        return "  - " + member.textContent;
+      }).join("\n");
+    }).join("\n") : "";
+    eq(text, want.captions.group[wi],
+       "the " + key + " group list matches Markdown");
     // One metric node per table, its summary line the caption report.md writes above it
     eq(sec.querySelectorAll("details.metric").map(d => d.children[0].textContent),
        want.captions["metric" + key],
        "the " + key + " metric captions read exactly what report.md prints");
-    // The fixed parameters ride on that same line on both surfaces, so no section prints a
-    // sentence of its own for them
+    // Fixed parameters are list items, not a repeated paragraph
     eq(sec.querySelectorAll("p.note.small").map(p => p.textContent)
          .filter(n => n.indexOf("All cells") === 0), [],
-       "the " + key + " fixed parameters ride on the group caption, as report.md prints them");
+       "the " + key + " fixed parameters are contained in the list");
   });
 
   // The footnotes, collapse line included
@@ -2793,8 +2771,8 @@ func TestClientValuesSwitchPromiseFollowsTheBaseline(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(caption("maws-conn"), "Multiples of each group's baseline") ||
-		strings.Contains(caption("gorilla"), "Multiples of each group's baseline") {
+	if !strings.Contains(caption("maws-conn"), "Relative to ") ||
+		strings.Contains(caption("gorilla"), "Relative to ") {
 		t.Fatalf("fixture invariant broken: the two baselines must put the table in two notations, got %q and %q",
 			caption("maws-conn"), caption("gorilla"))
 	}

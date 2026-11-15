@@ -54,7 +54,7 @@ func Project(summaries []CellSummary, env Env, haveEnv bool, preset string, opts
 	// gaps, ties and rivals that table would not carry. Which of the two the report gets is
 	// decided here, so both surfaces answer it the same way.
 	if len(m.Groups) > 0 {
-		m.GlanceCaption = projectGlanceCaption(wls)
+		m.GlanceCaption = glanceCaptionBody
 	} else if len(m.Glance) > 0 {
 		m.GlanceNote = noGlanceNote
 	}
@@ -126,19 +126,8 @@ const (
 		"shows, whose caption says why."
 )
 
-// glanceCaptionBody is how to read one Results cell - everything the caption says that does
-// not depend on which workloads ran. Both surfaces carry that table, so both carry this from
-// one string. It points at the legend's gap row rather than restating it: the cell anatomy is
-// one rule, and a caption that spells it out again is a second wording a reader can find
-// disagreeing. The escape clause is keyed on there being no gap to state, not on the baseline
-// having measured nothing: a load-limited row prints a figure the table below still ranks, so a
-// caption denying the figure would contradict the table it captions. The Markdown chrome
-// (backticks) is what render_md prints and what the client renders through the same
-// inline-Markdown pass as the legend.
-const glanceCaptionBody = "Each cell names that group's baseline library and how far it stands " +
-	"from the rival in parentheses, read by the `+30%` row of the legend above; where there is no " +
-	"gap to state, the cell carries the cause instead. Descriptive only - the per-workload tables " +
-	"carry the spread, the full member list and the values behind these gaps."
+// glanceCaptionBody explains the comparison shown in a Results cell
+const glanceCaptionBody = "Baseline vs. the rival in parentheses, where available."
 
 // noGlanceNote is what stands where the Results section would be when no library in the run
 // belongs to a group. Every cell of that table names a group's baseline, so there
@@ -148,26 +137,6 @@ const glanceCaptionBody = "Each cell names that group's baseline library and how
 const noGlanceNote = "No library in this run belongs to a group, so no baseline " +
 	"anchors anything and there is no Results summary to state where one stands. Every figure " +
 	"below is an absolute, in both notations."
-
-// projectGlanceCaption prefixes the reading rules with the metric each Results row states,
-// enumerated from the workloads this run actually carries. A fixed enumeration goes stale
-// in both directions - too few entries for a report that gained a workload, an entry for a
-// workload a filtered run never ran - and a reader matching a caption entry to a row cannot
-// tell which of the two happened.
-func projectGlanceCaption(workloads []string) string {
-	parts := make([]string, 0, len(workloads))
-	for _, wl := range workloads {
-		dir := "higher is better"
-		if glanceCatalog(wl).lowerBetter {
-			dir = "lower is better"
-		}
-		parts = append(parts, fmt.Sprintf("%s: %s (%s)", titleFor(wl), glanceLabel(wl), dir))
-	}
-	if len(parts) == 0 {
-		return glanceCaptionBody
-	}
-	return "The metric each row states - " + strings.Join(parts, "; ") + ". " + glanceCaptionBody
-}
 
 // projectEnv copies the run manifest into an EnvBlock, deciding host/kernel-net display text
 // here so md and the client echo one string. An unexposed field stays empty and its row is
@@ -880,7 +849,7 @@ func summaryCellParts(s CellSummary, metric string, su stat.Summary, median floa
 func projectGlanceRows(wl string, subs []CellSummary, bases map[string]string) []GlanceRow {
 	g := glanceCatalog(wl)
 	// The glance metric may differ from the headline
-	md := MetricDef{Metric: g.metric, LowerBetter: g.lowerBetter}
+	md := MetricDef{Metric: g.metric, Label: glanceLabel(wl), LowerBetter: g.lowerBetter}
 	cols := groupedLibs(presentLibs(subs))
 	rows, varying := buildRows(subs)
 

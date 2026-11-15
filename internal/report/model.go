@@ -42,11 +42,7 @@ type Model struct {
 	// that baseline anchored no row of its table.
 	UngroupedChartNote  string `json:"ungrouped_chart_note,omitempty"`
 	UnanchoredChartNote string `json:"unanchored_chart_note,omitempty"`
-	// GlanceCaption states which metric each Results row is about and how to read a cell.
-	// One string for both surfaces (each carries the Results table, so each needs it),
-	// with the Markdown chrome the legend entries also carry: render_md prints it verbatim,
-	// the client renders it through the same inline-Markdown pass it uses for the legend.
-	// Empty exactly when there is no Results table to caption.
+	// GlanceCaption explains the comparison shown in a Results cell
 	GlanceCaption string `json:"glance_caption,omitempty"`
 	// GlanceNote stands in for the Results table when no group has a column: every summary
 	// cell states where a group's baseline stands, so with no grouped library there is

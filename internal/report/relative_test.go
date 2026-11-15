@@ -164,7 +164,7 @@ func TestMarkdownValuesModeSwitch(t *testing.T) {
 	if strings.Contains(rel, "500.0 MB/s") {
 		t.Errorf("relative render should not print the absolute:\n%s", rel)
 	}
-	if !strings.Contains(rel, "Multiples of each group's baseline where one could anchor (event loop - maws-engine)") {
+	if !strings.Contains(rel, "Relative to event loop - maws-engine.") {
 		t.Errorf("relative render must state its baseline:\n%s", rel)
 	}
 
@@ -174,8 +174,8 @@ func TestMarkdownValuesModeSwitch(t *testing.T) {
 	if strings.Contains(abs, "x0.50") {
 		t.Errorf("absolute render should not print multiples:\n%s", abs)
 	}
-	if !strings.Contains(abs, "Absolutes; `--values relative` divides") {
-		t.Errorf("absolute render must state its notation:\n%s", abs)
+	if strings.Contains(abs, "--values relative") || strings.Contains(abs, "Relative to ") {
+		t.Errorf("absolute render contains relative-mode instructions:\n%s", abs)
 	}
 
 	// The Results section is a signed percent in both modes: it has no notation switch
@@ -669,7 +669,7 @@ func TestCaptionNamesNoGroupThatPrintsNothing(t *testing.T) {
 	tbl = projectTable(MetricDef{Metric: m}, cols, rows, map[string]bool{})
 	var b2 strings.Builder
 	b2.WriteString(mdValuesCaption(cols, tbl, mdView{baselines: map[string]string{groupEpoll: "maws-engine", groupGPC: "maws-conn"}}))
-	if got := b2.String(); !strings.Contains(got, "absolutes in "+groupGPC) {
+	if got := b2.String(); !strings.Contains(got, "Absolute values: "+groupGPC) {
 		t.Errorf("caption = %q, want the group named once it prints a figure", got)
 	}
 }
@@ -721,7 +721,7 @@ func TestTableAnchorReasons(t *testing.T) {
 	}
 	var b strings.Builder
 	b.WriteString(mdValuesCaption([]string{"maws-engine"}, tbl, mdView{baselines: map[string]string{groupEpoll: "maws-engine"}}))
-	if got := b.String(); !strings.Contains(got, "Multiples of each group's baseline where one could anchor (event loop - maws-engine)") {
+	if got := b.String(); !strings.Contains(got, "Relative to event loop - maws-engine.") {
 		t.Errorf("caption = %q, want it to name the baseline the column is read against", got)
 	}
 }
@@ -752,7 +752,7 @@ func TestTableAnchorSoleBaseDoesNotDenyOtherValues(t *testing.T) {
 	if strings.Contains(got, "produced a value") {
 		t.Errorf("caption = %q, but gorilla did produce a value - it produced no ratio", got)
 	}
-	if !strings.Contains(got, "Multiples of each group's baseline where one could anchor (goroutine per conn - maws-conn)") {
+	if !strings.Contains(got, "Relative to goroutine per conn - maws-conn.") {
 		t.Errorf("caption = %q, want it to name the baseline the column is read against", got)
 	}
 }
@@ -819,9 +819,9 @@ func TestTableAnchorDisclosesFallbackRows(t *testing.T) {
 	}
 	got := mdValuesCaption(cols, tbl, mdView{baselines: map[string]string{groupGPC: "maws-conn"}})
 	for _, want := range []string{
-		"Multiples of each group's baseline where one could anchor (goroutine per conn - maws-conn)",
+		"Relative to goroutine per conn - maws-conn.",
 		// ... and the cells outside that group are accounted for as absolutes too
-		"absolutes in the ungrouped columns (no group, so no baseline)",
+		"Absolute values: the ungrouped columns (no group, so no baseline)",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("caption = %q, want it to state %q", got, want)
@@ -1631,17 +1631,17 @@ func TestValuesCaptionOffersTheOtherNotationOnlyWhereItDivides(t *testing.T) {
 		t.Fatalf("fixture invariant broken: a table that divides nothing must render alike in both "+
 			"notations, got\n%s\nand\n%s", relRows, absRows)
 	}
-	if relCap != strings.Replace(absCap, "`--values relative`", "`--values absolute`", 1) {
-		t.Errorf("the two captions of one undivided table disagree:\nrelative: %s\nabsolute: %s", relCap, absCap)
+	if absCap != "" {
+		t.Errorf("absolute mode needs no normalization caption: %q", absCap)
 	}
 	for _, promise := range []string{"shows the raw figures", "as multiples", "divides nothing here but"} {
 		if strings.Contains(relCap, promise) {
 			t.Errorf("relative caption of a table that divides nothing offers %q: %s", promise, relCap)
 		}
 	}
-	if !strings.Contains(relCap, "in either notation") {
+	if !strings.Contains(relCap, "Absolute values:") {
 		t.Errorf("relative caption of a table that divides nothing = %s, want it to say the switch "+
-			"changes nothing here", relCap)
+			"keeps the values absolute", relCap)
 	}
 
 	// ... against a table of the same shape whose baseline does anchor, where the pointer
@@ -1660,7 +1660,7 @@ func TestValuesCaptionOffersTheOtherNotationOnlyWhereItDivides(t *testing.T) {
 		t.Fatalf("fixture invariant broken: a table that divides must render differently in the two "+
 			"notations, got\n%s", divRelRows)
 	}
-	if !strings.Contains(divRel, "`--values absolute` shows the raw figures.") {
-		t.Errorf("relative caption of a divided table = %s, want the pointer to the raw figures", divRel)
+	if !strings.Contains(divRel, "Relative to goroutine per conn - maws-conn.") || strings.Contains(divRel, "--values") {
+		t.Errorf("relative caption must identify its baseline without CLI flags: %q", divRel)
 	}
 }

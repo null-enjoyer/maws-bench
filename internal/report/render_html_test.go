@@ -1011,7 +1011,7 @@ func TestUngroupedTrailerIsNotAGroupName(t *testing.T) {
 
 	// Both consumers really carry it, so the assertion above is not about a dead string
 	m := ungroupedModel()
-	if md := string(RenderMarkdown(m)); !strings.Contains(md, "- **"+trailer+"** - ") {
+	if md := string(RenderMarkdown(m)); !strings.Contains(md, "- **"+trailer+"** (no baseline):") {
 		t.Errorf("the Overview must name the ungrouped columns %q:\n%s", trailer, md)
 	}
 	title := chartTitle(m.Workloads[0].Key, m.Workloads[0].Tables[0].Metric.Label, "", false)

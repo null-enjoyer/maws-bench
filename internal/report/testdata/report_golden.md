@@ -16,9 +16,18 @@ The maws-bench harness measures 9 Go WebSocket libraries across 5 workloads. The
 
 Comparison groups:
 
-- **event loop** (by concurrency model) - maws-engine · nbio
-- **goroutine per conn** (by concurrency model) - maws-conn · gorilla · coder · gws
-- **streaming API** (by API style) - maws-stream · gorilla-stream · coder-stream
+- **event loop** (by concurrency model):
+  - maws-engine (baseline)
+  - nbio
+- **goroutine per conn** (by concurrency model):
+  - maws-conn (baseline)
+  - gorilla
+  - coder
+  - gws
+- **streaming API** (by API style):
+  - maws-stream (baseline)
+  - gorilla-stream
+  - coder-stream
 
 Workloads: Echo throughput · Broadcast fan-out · Latency under load · Idle connection memory · Connection churn.
 
@@ -41,7 +50,13 @@ Reading the tables:
 
 ## Results
 
-_The metric each row states - Echo throughput: throughput MB/s (higher is better); Broadcast fan-out: delivery p99 at offered publish rate (lower is better); Latency under load: client-observed application RTT p99 (actual-send→receive) (lower is better); Idle connection memory: bytes/conn (lower is better); Connection churn: cycles/s (higher is better). Each cell names that group's baseline library and how far it stands from the rival in parentheses, read by the `+30%` row of the legend above; where there is no gap to state, the cell carries the cause instead. Descriptive only - the per-workload tables carry the spread, the full member list and the values behind these gaps._
+_Baseline vs. the rival in parentheses, where available._
+
+- Echo throughput: throughput MB/s (higher is better)
+- Broadcast fan-out: delivery p99 at offered publish rate (lower is better)
+- Latency under load: client-observed application RTT p99 (actual-send→receive) (lower is better)
+- Idle connection memory: bytes/conn (lower is better)
+- Connection churn: cycles/s (higher is better)
 
 | workload | params | event loop | goroutine per conn | streaming API |
 | --- | --- | --- | --- | --- |
@@ -57,9 +72,22 @@ _The metric each row states - Echo throughput: throughput MB/s (higher is better
 
 ## Echo throughput
 
-_throughput MB/s (higher is better). Multiples of each group's baseline where one could anchor (event loop - maws-engine; goroutine per conn - maws-conn; streaming API - maws-stream); `--values absolute` shows the raw figures._
+_throughput MB/s (higher is better). Relative to event loop - maws-engine, goroutine per conn - maws-conn, streaming API - maws-stream._
 
-_Groups (best in each in **bold**): event loop - maws-engine · nbio; goroutine per conn - maws-conn · gorilla · coder · gws; streaming API - maws-stream · gorilla-stream · coder-stream; all cells raw._
+- **event loop**:
+  - maws-engine
+  - nbio
+- **goroutine per conn**:
+  - maws-conn
+  - gorilla
+  - coder
+  - gws
+- **streaming API**:
+  - maws-stream
+  - gorilla-stream
+  - coder-stream
+- **All cells**:
+  - raw
 
 | params | maws-engine | nbio | maws-conn | gorilla | coder | gws | maws-stream | gorilla-stream | coder-stream |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -67,7 +95,7 @@ _Groups (best in each in **bold**): event loop - maws-engine · nbio; goroutine 
 | 5000 conns | **x1.00** ±2% (range) | - | x1.00 ±7% (range) | - | - | **x1.67 (floor)** ±4% (range) | - | - | - |
 | 10000 conns | - | - | **x1.00** ±3% (range) | x0.60 ±2% (range) | - | **x0.80 (floor)** ±1% (range) | - | - | - |
 
-_round-trip (mean) (lower is better). Multiples of each group's baseline where one could anchor (event loop - maws-engine); `--values absolute` shows the raw figures._
+_round-trip (mean) (lower is better). Relative to event loop - maws-engine._
 
 | params | maws-engine | nbio | maws-conn | gorilla | coder | gws | maws-stream | gorilla-stream | coder-stream |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -75,7 +103,7 @@ _round-trip (mean) (lower is better). Multiples of each group's baseline where o
 | 5000 conns | - | - | - | - | - | ~ client_bound | - | - | - |
 | 10000 conns | - | - | - | - | - | ~ client_bound | - | - | - |
 
-_server allocs/op (lower is better). Multiples of each group's baseline where one could anchor (event loop - maws-engine); `--values absolute` shows the raw figures._
+_server allocs/op (lower is better). Relative to event loop - maws-engine._
 
 | params | maws-engine | nbio | maws-conn | gorilla | coder | gws | maws-stream | gorilla-stream | coder-stream |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -83,7 +111,7 @@ _server allocs/op (lower is better). Multiples of each group's baseline where on
 | 5000 conns | - | - | - | - | - | ~ client_bound | - | - | - |
 | 10000 conns | - | - | - | - | - | ~ client_bound | - | - | - |
 
-_server B/op (lower is better). Multiples of each group's baseline where one could anchor (streaming API - maws-stream), absolutes in event loop (maws-engine is below the measurement floor), goroutine per conn (maws-conn produced no value); `--values absolute` shows the raw figures._
+_server B/op (lower is better). Relative to streaming API - maws-stream. Absolute values: event loop (maws-engine is below the measurement floor), goroutine per conn (maws-conn produced no value)._
 
 | params | maws-engine | nbio | maws-conn | gorilla | coder | gws | maws-stream | gorilla-stream | coder-stream |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -95,14 +123,20 @@ _server B/op (lower is better). Multiples of each group's baseline where one cou
 
 _delivery p99 at offered publish rate (lower is better)._
 
-_Groups (best in each in **bold**): event loop - maws-engine · nbio; goroutine per conn - gws; all cells raw._
+- **event loop**:
+  - maws-engine
+  - nbio
+- **goroutine per conn**:
+  - gws
+- **All cells**:
+  - raw
 
 | params | maws-engine | nbio | gws |
 | --- | --- | --- | --- |
 | 1000 conns | - | - | - |
 | 5000 conns | ~ client_bound | - | ▲ server_saturated (queue p99 4.1ms) |
 
-_in-window deliveries/s (higher is better). Multiples of each group's baseline where one could anchor (event loop - maws-engine); `--values absolute` shows the raw figures._
+_in-window deliveries/s (higher is better). Relative to event loop - maws-engine._
 
 | params | maws-engine | nbio | gws |
 | --- | --- | --- | --- |
@@ -113,9 +147,13 @@ _in-window deliveries/s (higher is better). Multiples of each group's baseline w
 
 ## Latency under load
 
-_client-observed application RTT p99 (actual-send→receive) (lower is better). Multiples of each group's baseline where one could anchor (event loop - maws-engine), absolutes in goroutine per conn (maws-conn did not run this table); `--values absolute` shows the raw figures._
+_client-observed application RTT p99 (actual-send→receive) (lower is better). Relative to event loop - maws-engine. Absolute values: goroutine per conn (maws-conn did not run this table)._
 
-_Groups (best in each in **bold**): event loop - maws-engine; goroutine per conn - gorilla · coder._
+- **event loop**:
+  - maws-engine
+- **goroutine per conn**:
+  - gorilla
+  - coder
 
 | params | maws-engine | gorilla | coder |
 | --- | --- | --- | --- |
@@ -123,16 +161,22 @@ _Groups (best in each in **bold**): event loop - maws-engine; goroutine per conn
 
 ## Idle connection memory
 
-_bytes/conn (lower is better). Multiples of each group's baseline where one could anchor (event loop - maws-engine; goroutine per conn - maws-conn); `--values absolute` shows the raw figures._
+_bytes/conn (lower is better). Relative to event loop - maws-engine, goroutine per conn - maws-conn._
 
-_Groups (best in each in **bold**): event loop - maws-engine; goroutine per conn - maws-conn · gorilla; all cells raw._
+- **event loop**:
+  - maws-engine
+- **goroutine per conn**:
+  - maws-conn
+  - gorilla
+- **All cells**:
+  - raw
 
 | params | maws-engine | maws-conn | gorilla |
 | --- | --- | --- | --- |
 | 10000 conns | x1.00 ±4% (range) [1/5 reps filtered] ⚠noisy | **x1.00** | **5000 B \| 1000 B** ⚠bimodal (3+2 reps) |
 | 20000 conns | - | **0.4000 B** ±1% (range) | 100.0 B ±1% (range) |
 
-_goroutines/conn (lower is better). Absolutes in event loop (maws-engine measures 0), goroutine per conn (maws-conn measures 0) in either notation._
+_goroutines/conn (lower is better). Absolute values: event loop (maws-engine measures 0), goroutine per conn (maws-conn measures 0)._
 
 | params | maws-engine | maws-conn | gorilla |
 | --- | --- | --- | --- |
@@ -145,15 +189,19 @@ _goroutines/conn (lower is better). Absolutes in event loop (maws-engine measure
 
 ## Connection churn
 
-_cycles/s (higher is better). Multiples of each group's baseline where one could anchor (event loop - maws-engine), absolutes in goroutine per conn (maws-conn did not run this table); `--values absolute` shows the raw figures._
+_cycles/s (higher is better). Relative to event loop - maws-engine. Absolute values: goroutine per conn (maws-conn did not run this table)._
 
-_Groups (best in each in **bold**): event loop - maws-engine · nbio; goroutine per conn - gws._
+- **event loop**:
+  - maws-engine
+  - nbio
+- **goroutine per conn**:
+  - gws
 
 | params | maws-engine | nbio | gws |
 | --- | --- | --- | --- |
 |  / 0B | **x1.00** ±2% (range) | ▲ server_saturated (queue p99 9.2ms) | **72.00k/s** ±3% (range) |
 
-_allocs/op (lower is better). Multiples of each group's baseline where one could anchor (event loop - maws-engine); `--values absolute` shows the raw figures._
+_allocs/op (lower is better). Relative to event loop - maws-engine._
 
 | params | maws-engine | nbio | gws |
 | --- | --- | --- | --- |

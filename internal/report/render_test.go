@@ -291,11 +291,11 @@ func TestOverviewCountsComeFromTheRun(t *testing.T) {
 	// two can be reconciled. GroupDef.Members carries absent members too, for the baseline
 	// selector, and a bullet naming one would claim a column the report has not got.
 	named := 0
-	for _, line := range strings.Split(got, "\n") {
-		if !strings.HasPrefix(line, "- **") {
-			continue
+	overview := strings.SplitN(strings.SplitN(got, "Comparison groups:\n\n", 2)[1], "\nWorkloads:", 2)[0]
+	for _, line := range strings.Split(overview, "\n") {
+		if strings.HasPrefix(line, "  - ") {
+			named++
 		}
-		named += len(strings.Split(strings.SplitN(line, " - ", 2)[1], " · "))
 	}
 	if named != len(m.Libraries) {
 		t.Errorf("overview bullets name %d libraries for a stated %d:\n%s", named, len(m.Libraries), got[:900])
@@ -324,8 +324,8 @@ func TestOverviewGroupBulletsCarryTheirOwnSplit(t *testing.T) {
 		t.Fatalf("fixture invariant broken: this run must reach exactly 2 groups, got %d:\n%s", len(bullets), got)
 	}
 	for _, want := range []string{
-		"- **" + groupEpoll + "** (by " + kindConcurrency + ") - maws-engine · nbio",
-		"- **" + groupGPC + "** (by " + kindConcurrency + ") - maws-conn · gorilla",
+		"- **" + groupEpoll + "** (by " + kindConcurrency + "):\n  - maws-engine\n  - nbio",
+		"- **" + groupGPC + "** (by " + kindConcurrency + "):\n  - maws-conn\n  - gorilla",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("overview must carry the bullet %q:\n%s", want, got)
