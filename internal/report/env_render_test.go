@@ -13,6 +13,7 @@ import (
 func fullEnv() Env {
 	return Env{
 		Timestamp:   "2026-07-14T00:00:00Z",
+		RunSettings: map[string]string{"MAWS_DIAG_ADMISSION": "direct"},
 		GitSHA:      "acb3252",
 		GoVersion:   "go1.25.0",
 		GOOS:        "linux",
@@ -120,7 +121,7 @@ func mdEnvLabels(e EnvBlock) []string {
 
 func TestMDEnvHeaderHostSpecRows(t *testing.T) {
 	want := []string{
-		"host", "os", "go", "preset", "cpu", "cpu topology", "cpu max freq", "cpu governor",
+		"host", "os", "go", "preset", "run settings", "cpu", "cpu topology", "cpu max freq", "cpu governor",
 		"cpus / GOMAXPROCS", "memory", "transparent hugepages", "GOGC", "GOMEMLIMIT", "fd limit",
 		"somaxconn", "netdev_max_backlog", "conntrack", "conntrack timeouts", "ephemeral ports", "lib versions",
 		"generated", "harness git sha",

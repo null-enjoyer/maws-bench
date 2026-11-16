@@ -59,6 +59,7 @@ func mdEnvHeader(b *strings.Builder, e EnvBlock) {
 	mdEnvRow(b, "os", e.OSName)
 	mdEnvRow(b, "go", e.GoVersion)
 	mdEnvRow(b, "preset", e.Preset)
+	mdEnvRow(b, "run settings", strings.NewReplacer("|", "\\|", "\n", " ", "\r", " ").Replace(e.RunSettings))
 	mdEnvRow(b, "cpu", e.CPUModel)
 	mdEnvRow(b, "cpu topology", e.CPUTopology)
 	mdEnvRow(b, "cpu max freq", e.CPUMaxFreq)

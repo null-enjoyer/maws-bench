@@ -21,6 +21,10 @@ func (echoDriver) Archetype() Archetype { return ArchEcho }
 
 // Run dials p.Conns connections, optionally warms up, then runs the echo loop and attributes server memory/alloc deltas
 func (echoDriver) Run(wsURL string, ctrl *control.Client, p Params) (result.Result, error) {
+	diagnostic, err := echoDiagnosticOptions(p)
+	if err != nil {
+		return result.Result{}, err
+	}
 	payload := payload.Gen(p.Payload, p.Size)
 
 	var inbound inboundCounter
@@ -31,9 +35,13 @@ func (echoDriver) Run(wsURL string, ctrl *control.Client, p Params) (result.Resu
 	}()
 	var negExt string
 	srcIPs := loopbackSrcIPs(p.Conns)
+	dialEcho := dialCounting
+	if diagnostic.noWireCount {
+		dialEcho = dialEchoUncounted
+	}
 	for i := 0; i < p.Conns; i++ {
 		src := srcIPs[(i/connsPerSrcIP)%len(srcIPs)]
-		c, resp, err := dialCounting(wsURL, p.Compress, &inbound, src)
+		c, resp, err := dialEcho(wsURL, p.Compress, &inbound, src)
 		if err != nil {
 			closeResp(resp)
 			return result.Result{Status: result.Fail, Reason: "dial: " + boundedErrorMessage(err)}, nil
@@ -42,11 +50,19 @@ func (echoDriver) Run(wsURL string, ctrl *control.Client, p Params) (result.Resu
 			negExt = negotiatedExt(resp)
 		}
 		closeResp(resp)
+		if diagnostic.reuseRead {
+			wrapped, err := newEchoReuseReader(c, p.Size)
+			if err != nil {
+				_ = c.Close()
+				return result.Result{}, err
+			}
+			c = wrapped
+		}
 		conns = append(conns, c)
 	}
 
 	if p.Warmup > 0 {
-		_, _, _ = echoLoop(conns, payload, p.Warmup, nil)
+		_, _, _ = diagnostic.loop(conns, payload, p.Warmup, nil)
 	}
 
 	s0, err := ctrl.Snapshot(false)
@@ -56,7 +72,7 @@ func (echoDriver) Run(wsURL string, ctrl *control.Client, p Params) (result.Resu
 	p.observePhase(PhaseMeasureStart)
 	inStart := inbound.Load()
 	t0 := time.Now()
-	ops, total, loopErr := echoLoop(conns, payload, p.Duration, p.ObservePhase)
+	ops, total, loopErr := diagnostic.loop(conns, payload, p.Duration, p.ObservePhase)
 	dur := echoWindow(time.Since(t0), p.Duration)
 	inWire := inbound.Load() - inStart
 	s1, err := ctrl.Snapshot(false)
@@ -89,6 +105,18 @@ func (echoDriver) Run(wsURL string, ctrl *control.Client, p Params) (result.Resu
 	res.BytesPerOp = attr.BytesPerOp
 	res.AllocsPerOp = attr.AllocsPerOp
 	res.NegotiatedExt = negExt
+	if diagnostic.noWireCount {
+		res.Asymmetry = append(res.Asymmetry, "diagnostic: raw inbound-byte accounting disabled")
+	}
+	if diagnostic.localCount {
+		res.Asymmetry = append(res.Asymmetry, "diagnostic: worker-local counts with completion-time deadline checks")
+	}
+	if diagnostic.sequential {
+		res.Asymmetry = append(res.Asymmetry, "diagnostic: sequential small raw echo client")
+	}
+	if diagnostic.reuseRead {
+		res.Asymmetry = append(res.Asymmetry, "diagnostic: Gorilla NextReader with reusable small-message buffer")
+	}
 	// Compression ratio = logical payload bytes / on-wire bytes read; >1 = wire smaller
 	if p.Compress && inWire > 0 {
 		res.CompressionRatio = float64(total) * float64(p.Size) / float64(inWire)

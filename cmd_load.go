@@ -3,7 +3,9 @@ package main
 import (
 	"encoding/json"
 	"flag"
+	"fmt"
 	"os"
+	"runtime/pprof"
 	"time"
 
 	"github.com/null-enjoyer/maws-bench/internal/control"
@@ -72,11 +74,41 @@ func cmdLoad(args []string) error {
 		TargetConns: *targetConns,
 		Pacing:      *pacing,
 	}
-	if phaseEncoder != nil {
-		p.ObservePhase = func(phase workload.Phase) { emitPhase(string(phase)) }
+	profilePath := os.Getenv("WSBENCH_LOAD_CPUPROFILE")
+	var profileFile *os.File
+	var profileErr error
+	profiling := false
+	stopProfile := func() {
+		if profiling {
+			pprof.StopCPUProfile()
+			profiling = false
+		}
+	}
+	if profilePath != "" {
+		profileFile, err = os.Create(profilePath)
+		if err != nil {
+			return fmt.Errorf("load profile: %w", err)
+		}
+		defer func() { _ = profileFile.Close() }()
+		defer stopProfile()
+	}
+	if phaseEncoder != nil || profileFile != nil {
+		p.ObservePhase = func(phase workload.Phase) {
+			if profileFile != nil && phase == workload.PhaseMeasureStart {
+				profileErr = pprof.StartCPUProfile(profileFile)
+				profiling = profileErr == nil
+			}
+			emitPhase(string(phase))
+			if phase == workload.PhaseMeasureEnd {
+				stopProfile()
+			}
+		}
 	}
 	emitPhase("load")
 	res, err := d.Run(*ws, cl, p)
+	if profileErr != nil {
+		return fmt.Errorf("load profile: %w", profileErr)
+	}
 	emitPhase("cleanup")
 	if err != nil {
 		return err

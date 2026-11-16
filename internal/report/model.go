@@ -54,6 +54,7 @@ type Model struct {
 // EnvBlock is the run's environment manifest. HaveEnv is false when the run had no env.json.
 // Spec and knob fields are decided display text; an empty field is omitted, not printed blank.
 type EnvBlock struct {
+	RunSettings  string            `json:"run_settings,omitempty"`
 	HaveEnv      bool              `json:"have_env"`
 	Timestamp    string            `json:"timestamp,omitempty"`
 	GitSHA       string            `json:"git_sha,omitempty"`

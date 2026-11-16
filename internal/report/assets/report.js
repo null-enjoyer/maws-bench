@@ -822,6 +822,7 @@
     if (e.os_name) rows.push(["os", e.os_name]);
     if (e.go_version) rows.push(["go", e.go_version]);
     if (e.preset) rows.push(["preset", e.preset]);
+    if (e.run_settings) rows.push(["run settings", e.run_settings]);
     if (e.cpu_model) rows.push(["cpu", e.cpu_model]);
     if (e.cpu_topology) rows.push(["cpu topology", e.cpu_topology]);
     if (e.cpu_max_freq) rows.push(["cpu max freq", e.cpu_max_freq]);

@@ -28,7 +28,7 @@ network settings until reboot and checks the file-descriptor limit.
 From the `maws-bench` checkout:
 
 ```sh
-git clone https://github.com/null-enjoyer/maws.git ../maws
+git clone --branch dev https://github.com/null-enjoyer/maws.git ../maws
 go work init .
 go work edit -replace=github.com/null-enjoyer/maws=../maws
 make build
@@ -63,11 +63,29 @@ Echo, broadcast and latency support raw and compressed messages. Payload choices
 
 Use `./bench presets NAME` to inspect a preset's settings.
 
+## Diagnostic controls
+
+Overrides are recorded in `run.json`, `env.json` and the report. Compare matching settings.
+
+| Environment variable | Values |
+|---|---|
+| `MAWS_DIAG_ADMISSION` | `http` (default), `direct` via `Engine.Serve` |
+| `MAWS_DIAG_ACCEPTORS` | `1` or `4`, both with `SO_REUSEPORT`; unset keeps the ordinary listener |
+| `MAWS_DIAG_WORKERS` | Positive Engine worker count; unset uses available CPUs |
+| `MAWS_DIAG_SPIN` | Engine spin budget; `0` selects the default, negative disables spinning |
+| `MAWS_DIAG_ECHO_SEQUENTIAL` | `1`: one goroutine per raw echo connection, messages up to 1 KiB |
+| `MAWS_DIAG_ECHO_REUSE_READ` | `1`: reusable Gorilla read buffer for raw echo up to 1 KiB |
+| `MAWS_DIAG_ECHO_NO_WIRE_COUNT` | `1`: omit raw-echo wire-byte accounting |
+| `MAWS_DIAG_ECHO_LOCAL_COUNT` | `1`: worker-local echo counters with completion-time window checks |
+
+Echo switches default to `0` and reject compression. Profile the load window with
+`WSBENCH_LOAD_CPUPROFILE=load.pprof`; keep profiled runs separate from rate comparisons.
+
 ## Results
 
 See the [benchmark methodology](#measurement-notes) before comparing results.
 
-Each run creates `results/<UTC-ts>-<executable-revision>-<unique-id>/`. `--out DIR` changes the parent.
+Each run creates `results/<date>-<unique-id>-<preset>-<UTC-time>/`. `--out DIR` changes the parent.
 Start with `health.json`, then open the self-contained `report.html` or read `report.md`.
 
 | Artifact | Contents |

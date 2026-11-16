@@ -22,6 +22,7 @@ import (
 )
 
 type runArchive struct {
+	RunSettings map[string]string  `json:"run_settings,omitempty"`
 	Schema      int                `json:"schema"`
 	Preset      string             `json:"preset"`
 	Source      string             `json:"preset_source"`
@@ -75,7 +76,7 @@ func archiveRun(name, source string, args []string, loadClient string, pinReques
 	}
 	placement := pinPlacement()
 	available := placement.Unavailable == ""
-	out := runArchive{Schema: 1, Preset: name, Source: source, Arguments: append([]string(nil), args...),
+	out := runArchive{RunSettings: report.RunSettings(), Schema: 1, Preset: name, Source: source, Arguments: append([]string(nil), args...),
 		LoadClient: loadClient, Pin: pinArchive{Requested: pinRequested, Available: available, ServeCPUs: placement.Serve, LoadCPUs: placement.Load, Policy: placement.Policy, AllowedCPUs: placement.Allowed, Unavailable: placement.Unavailable},
 		Baselines: runBaselines{Epoll: opts.BaseEpoll, GPC: opts.BaseGPC, Stream: opts.BaseStream}}
 	out.Plans = archivePlans(plans, func(kind payload.Kind, size int) string {
@@ -274,7 +275,7 @@ func cmdRun(args []string) (runErr error) {
 		return fmt.Errorf("resolve archived preset: %w", err)
 	}
 
-	dir, err := createRunDir(*outBase, time.Now(), env.Executable.Revision)
+	dir, err := createRunDir(*outBase, time.Now(), *presetName)
 	if err != nil {
 		return err
 	}
@@ -419,16 +420,34 @@ func cmdRun(args []string) (runErr error) {
 	return nil
 }
 
-func createRunDir(base string, at time.Time, revision string) (string, error) {
+func createRunDir(base string, at time.Time, preset string) (string, error) {
 	if err := os.MkdirAll(base, 0o755); err != nil {
 		return "", fmt.Errorf("create results directory: %w", err)
 	}
-	prefix := at.UTC().Format("20060102-150405") + "-" + shortRevision(revision) + "-"
-	dir, err := os.MkdirTemp(base, prefix)
+	pattern := at.UTC().Format("20060102") + "-*-" + presetDirName(preset) + "-" + at.UTC().Format("150405Z")
+	dir, err := os.MkdirTemp(base, pattern)
 	if err != nil {
 		return "", fmt.Errorf("create run directory: %w", err)
 	}
 	return dir, nil
+}
+
+func presetDirName(name string) string {
+	var b strings.Builder
+	for _, r := range name {
+		if b.Len() >= 64 {
+			break
+		}
+		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-' || r == '_' {
+			b.WriteRune(r)
+		} else {
+			b.WriteByte('-')
+		}
+	}
+	if slug := strings.Trim(b.String(), "-_"); slug != "" {
+		return slug
+	}
+	return "preset"
 }
 
 // tsPrefix returns the ISO-8601 UTC timestamp prefixed to every progress line
@@ -704,7 +723,7 @@ flags:
 	fmt.Fprint(os.Stderr, runExamples)
 	fmt.Fprint(os.Stderr, `
 run "bench presets" to list available presets; results land in
-<out>/<UTC-ts>-<executable-revision>-<unique-id>/report.md (+ raw data and metadata).
+<out>/<date>-<unique-id>-<preset>-<UTC-time>/report.md (+ raw data and metadata).
 `)
 }
 

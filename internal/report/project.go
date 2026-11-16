@@ -143,6 +143,7 @@ const noGlanceNote = "No library in this run belongs to a group, so no baseline 
 // omitted.
 func projectEnv(env Env, haveEnv bool) EnvBlock {
 	e := EnvBlock{
+		RunSettings: runSettingsText(env.RunSettings),
 		HaveEnv:     haveEnv,
 		Timestamp:   env.Timestamp,
 		GitSHA:      env.GitSHA,

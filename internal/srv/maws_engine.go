@@ -3,10 +3,14 @@
 package srv
 
 import (
+	"fmt"
 	"net"
 	"net/http"
+	"os"
 	"runtime"
+	"strconv"
 	"sync"
+	"time"
 
 	"github.com/null-enjoyer/maws"
 )
@@ -64,29 +68,89 @@ func (a mawsEngine) ServeIdle(ln net.Listener, opt Options) (Handle, error) {
 }
 
 func (a mawsEngine) serve(ln net.Listener, opt Options, h maws.Handler) (Handle, error) {
+	admission := os.Getenv("MAWS_DIAG_ADMISSION")
+	if admission != "" && admission != "http" && admission != "direct" {
+		return nil, fmt.Errorf("MAWS_DIAG_ADMISSION must be http or direct")
+	}
 	shards := runtime.NumCPU()
-	eng, err := maws.NewEngine(h, maws.EngineOptions{Upgrader: a.up(opt), Workers: shards})
+	if v := os.Getenv("MAWS_DIAG_WORKERS"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 {
+			return nil, fmt.Errorf("MAWS_DIAG_WORKERS must be positive")
+		}
+		shards = n
+	}
+	spin := 0
+	if v := os.Getenv("MAWS_DIAG_SPIN"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			return nil, fmt.Errorf("invalid MAWS_DIAG_SPIN: %w", err)
+		}
+		spin = n
+	}
+	eng, err := maws.NewEngine(h, maws.EngineOptions{Upgrader: a.up(opt), Workers: shards, SpinBudget: spin})
 	if err != nil {
 		return nil, err
 	}
-	hs := &http.Server{Handler: eng.Handler()}
-	go func() { _ = hs.Serve(ln) }()
-	return &engineHandle{eng: eng, hs: hs, shards: shards}, nil
+	listeners := []net.Listener{ln}
+	if v := os.Getenv("MAWS_DIAG_ACCEPTORS"); v != "" {
+		count, parseErr := strconv.Atoi(v)
+		if parseErr != nil || (count != 1 && count != 4) {
+			_ = eng.Close()
+			_ = ln.Close()
+			return nil, fmt.Errorf("invalid diagnostic acceptor count %q: want 1 or 4", v)
+		}
+		keepAlive := time.Duration(0)
+		if _, idle := h.(*mawsEngineIdle); idle {
+			keepAlive = -1
+		}
+		listeners, err = engineReusePortListeners(ln, count, keepAlive)
+		if err != nil {
+			_ = eng.Close()
+			_ = ln.Close()
+			return nil, err
+		}
+	}
+	handle := &engineHandle{eng: eng, shards: shards, listeners: listeners}
+	if admission != "direct" {
+		handle.hs = &http.Server{Handler: eng.Handler()}
+	}
+	for _, listener := range listeners {
+		handle.servers.Add(1)
+		go func() {
+			defer handle.servers.Done()
+			if handle.hs != nil {
+				_ = handle.hs.Serve(listener)
+			} else {
+				_ = eng.Serve(listener)
+			}
+		}()
+	}
+	return handle, nil
 }
 
 // engineHandle: Live reads the engine's own conn count, not a separate counter
 type engineHandle struct {
-	shards int
-	eng    *maws.Engine
-	hs     *http.Server
+	shards    int
+	eng       *maws.Engine
+	hs        *http.Server
+	listeners []net.Listener
+	servers   sync.WaitGroup
 }
 
 func (h *engineHandle) EngineShards() int { return h.shards }
 
 func (h *engineHandle) Live() int { return h.eng.Count() }
 func (h *engineHandle) Close() error {
-	_ = h.hs.Close()
-	return h.eng.Close()
+	for _, listener := range h.listeners {
+		_ = listener.Close()
+	}
+	if h.hs != nil {
+		_ = h.hs.Close()
+	}
+	err := h.eng.Close()
+	h.servers.Wait()
+	return err
 }
 
 type mawsEngineEcho struct{}

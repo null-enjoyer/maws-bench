@@ -19,6 +19,7 @@ import (
 
 // Env is the environment manifest recorded with a benchmark run, for reproducibility
 type Env struct {
+	RunSettings  map[string]string `json:"run_settings,omitempty"`
 	CPUPlacement cpuset.Placement  `json:"cpu_placement"`
 	Timestamp    string            `json:"timestamp"`        // when the run was collected
 	GitSHA       string            `json:"git_sha"`          // benchmark harness revision
@@ -110,7 +111,7 @@ func CollectEnv(ts, executablePath string) (Env, error) {
 
 func collectEnv(ts string, executable Executable) Env {
 	gogc, memLimit := gcSettings()
-	e := Env{CPUPlacement: cpuset.Discover(),
+	e := Env{CPUPlacement: cpuset.Discover(), RunSettings: RunSettings(),
 		Timestamp:   ts,
 		GitSHA:      executable.Revision,
 		GoVersion:   executable.GoVersion,

@@ -12,8 +12,9 @@ import (
 func TestRunDirectoriesIsolateConcurrentArtifacts(t *testing.T) {
 	base := filepath.Join(t.TempDir(), "nested", "results")
 	at := time.Date(2026, time.October, 6, 12, 34, 56, 0, time.FixedZone("offset", 3*60*60))
-	const revision = "1234567890abcdef1234567890abcdef12345678"
-	const prefix = "20261006-093456-1234567890ab"
+	const preset = "full-deflate"
+	const prefix = "20261006"
+	const suffix = "-full-deflate-093456Z"
 	artifacts := []string{"env.json", "run.json", "preset.yml", "raw.jsonl"}
 	const runs = 32
 	type writtenRun struct {
@@ -26,7 +27,7 @@ func TestRunDirectoriesIsolateConcurrentArtifacts(t *testing.T) {
 	for id := range runs {
 		go func() {
 			<-start
-			dir, err := createRunDir(base, at, revision)
+			dir, err := createRunDir(base, at, preset)
 			for _, name := range artifacts {
 				if err != nil {
 					break
@@ -48,8 +49,8 @@ func TestRunDirectoriesIsolateConcurrentArtifacts(t *testing.T) {
 			t.Errorf("runs %d and %d share directory %s", prior, run.id, run.dir)
 		}
 		runDirs[run.dir] = run.id
-		if !strings.HasPrefix(filepath.Base(run.dir), prefix+"-") {
-			t.Errorf("directory %s does not retain UTC time and executable revision", run.dir)
+		if !strings.HasPrefix(filepath.Base(run.dir), prefix+"-") || !strings.HasSuffix(filepath.Base(run.dir), suffix) {
+			t.Errorf("directory %s does not retain UTC time and preset", run.dir)
 		}
 	}
 	if t.Failed() {
@@ -65,7 +66,7 @@ func TestRunDirectoriesIsolateConcurrentArtifacts(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	dir, err := createRunDir(base, at, revision)
+	dir, err := createRunDir(base, at, preset)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +108,7 @@ func TestRunDirectoryRejectsFileAsParent(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, base := range []string{parent, filepath.Join(parent, "results")} {
-		dir, err := createRunDir(base, time.Now(), "revision")
+		dir, err := createRunDir(base, time.Now(), "smoke")
 		if err == nil || dir != "" {
 			t.Errorf("createRunDir(%q) = %q, %v, want empty path and error", base, dir, err)
 		}
@@ -118,5 +119,18 @@ func TestRunDirectoryRejectsFileAsParent(t *testing.T) {
 	}
 	if string(got) != "preserve me" {
 		t.Fatalf("parent file overwritten: %q", got)
+	}
+}
+
+func TestRunDirectoryContainsUnsafePresetNames(t *testing.T) {
+	base := t.TempDir()
+	for _, preset := range []string{"../outside", "a/b\\c", "*", "", "..", "\u0442\u0435\u0441\u0442", strings.Repeat("x", 300)} {
+		dir, err := createRunDir(base, time.Now(), preset)
+		if err != nil {
+			t.Fatalf("preset %q: %v", preset, err)
+		}
+		if filepath.Dir(dir) != base || strings.ContainsAny(filepath.Base(dir), "*/\\") || len(filepath.Base(dir)) > 100 {
+			t.Fatalf("unsafe preset %q produced %q", preset, dir)
+		}
 	}
 }
