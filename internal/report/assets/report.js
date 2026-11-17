@@ -194,7 +194,7 @@
   // it cannot anchor. Sibling gaps use medianRatio's independent paired-row set.
   // Hidden libraries are omitted except the active relative baseline at 1.00.
   function summaryRowsFor(wv, sweep, hidden, cgroup, relative, base) {
-    if (wv && wv.mixed_idle_tcp_keepalive) return [];
+    if (wv && (wv.mixed_idle_tcp_keepalive || wv.mixed_methods)) return [];
     var table = wv && wv.tables && wv.tables[0];
     if (!table) return [];
     var lowerBetter = !!(table.metric && table.metric.lower_better);

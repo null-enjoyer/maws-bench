@@ -35,7 +35,23 @@ func cmdLoad(args []string) error {
 	loadClient := fs.String("load-client", "gorilla", "load-generator client library: gorilla (default, the neutral-comparison constant) or maws (dogfood maws's own maws.Dialer - NOT a fair comparison baseline)")
 	pacing := fs.String("pacing", "", "open-loop arrival pattern: spread (default) or batch")
 	phaseFD := fs.Int("phase-fd", 0, "orchestrator lifecycle pipe descriptor")
+	var methodFlags methodSpec
+	methodFlags.echoFlag(fs)
 	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	method, err := resolveMethod(methodFlags, methodSpec{})
+	if err != nil {
+		return err
+	}
+	if err := validateLoadClient(*loadClient); err != nil {
+		return err
+	}
+	cell := result.Cell{
+		Lib: *lib, Workload: *wl, Payload: *pl, Size: *size,
+		Conns: *conns, Rate: *rate, Compress: *compress, Pacing: *pacing,
+	}
+	if err := method.applyEcho(&cell, *loadClient); err != nil {
 		return err
 	}
 	workload.UseLoadClient(*loadClient)
@@ -64,6 +80,7 @@ func cmdLoad(args []string) error {
 	}
 
 	p := workload.Params{
+		EchoClient:  cell.EchoClient,
 		Payload:     payload.Kind(*pl),
 		Size:        *size,
 		Conns:       *conns,
@@ -114,10 +131,7 @@ func cmdLoad(args []string) error {
 		return err
 	}
 
-	res.Cell = result.Cell{
-		Lib: *lib, Workload: *wl, Payload: *pl, Size: *size,
-		Conns: *conns, Rate: *rate, Compress: *compress, Pacing: *pacing,
-	}
+	res.Cell = cell
 	if *wl == "latency" {
 		res.LatencyMethod = workload.LatencyMethod(p, *loadClient, false)
 	}

@@ -63,23 +63,22 @@ Echo, broadcast and latency support raw and compressed messages. Payload choices
 
 Use `./bench presets NAME` to inspect a preset's settings.
 
-## Diagnostic controls
+## Benchmark methods
 
-Overrides are recorded in `run.json`, `env.json` and the report. Compare matching settings.
+Use these flags with `run` or `cell`. Presets use the same keys without `--`.
+Command-line values override preset values.
 
-| Environment variable | Values |
-|---|---|
-| `MAWS_DIAG_ADMISSION` | `http` (default), `direct` via `Engine.Serve` |
-| `MAWS_DIAG_ACCEPTORS` | `1` or `4`, both with `SO_REUSEPORT`; unset keeps the ordinary listener |
-| `MAWS_DIAG_WORKERS` | Positive Engine worker count; unset uses available CPUs |
-| `MAWS_DIAG_SPIN` | Engine spin budget; `0` selects the default, negative disables spinning |
-| `MAWS_DIAG_ECHO_SEQUENTIAL` | `1`: one goroutine per raw echo connection, messages up to 1 KiB |
-| `MAWS_DIAG_ECHO_REUSE_READ` | `1`: reusable Gorilla read buffer for raw echo up to 1 KiB |
-| `MAWS_DIAG_ECHO_NO_WIRE_COUNT` | `1`: omit raw-echo wire-byte accounting |
-| `MAWS_DIAG_ECHO_LOCAL_COUNT` | `1`: worker-local echo counters with completion-time window checks |
+| Flag | Default | Options |
+|---|---|---|
+| `--engine-admission` | `http` | `http` uses the Engine handler. `direct` uses `Engine.Serve`. `native` uses Linux TCP `Engine.ServeNative`. |
+| `--engine-acceptors` | `default` | One ordinary listener by default. A positive count (including `1`) uses `SO_REUSEPORT` on every listener, sharing one Engine. |
+| `--engine-workers` | `auto` | `auto` uses the server process's `runtime.NumCPU()` after placement. A positive integer fixes the count. |
+| `--engine-spin` | `default` | `default` uses the Engine spin budget. `disabled` parks immediately. |
+| `--echo-client` | `baseline` | `small-buffered` uses one Gorilla worker and a reusable read buffer per connection for 1–1024-byte raw echo. Larger and compressed messages use the concurrent baseline. |
 
-Echo switches default to `0` and reject compression. Profile the load window with
-`WSBENCH_LOAD_CPUPROFILE=load.pprof`; keep profiled runs separate from rate comparisons.
+The Engine flags apply to both maws Engine adapters. The echo method applies across all providers.
+`env.json` and `run.json` record the selected policies. Raw rows and summaries identify the effective method.
+`WSBENCH_LOAD_CPUPROFILE=load.pprof` profiles the measured load window.
 
 ## Results
 

@@ -21,9 +21,10 @@ func (echoDriver) Archetype() Archetype { return ArchEcho }
 
 // Run dials p.Conns connections, optionally warms up, then runs the echo loop and attributes server memory/alloc deltas
 func (echoDriver) Run(wsURL string, ctrl *control.Client, p Params) (result.Result, error) {
-	diagnostic, err := echoDiagnosticOptions(p)
-	if err != nil {
-		return result.Result{}, err
+	smallBuffered := result.EffectiveEchoClient(p.EchoClient, p.Size, p.Compress) == result.EchoSmallBuffered
+	worker := echoConn
+	if smallBuffered {
+		worker = smallBufferedEchoConn
 	}
 	payload := payload.Gen(p.Payload, p.Size)
 
@@ -35,13 +36,9 @@ func (echoDriver) Run(wsURL string, ctrl *control.Client, p Params) (result.Resu
 	}()
 	var negExt string
 	srcIPs := loopbackSrcIPs(p.Conns)
-	dialEcho := dialCounting
-	if diagnostic.noWireCount {
-		dialEcho = dialEchoUncounted
-	}
 	for i := 0; i < p.Conns; i++ {
 		src := srcIPs[(i/connsPerSrcIP)%len(srcIPs)]
-		c, resp, err := dialEcho(wsURL, p.Compress, &inbound, src)
+		c, resp, err := dialCounting(wsURL, p.Compress, &inbound, src)
 		if err != nil {
 			closeResp(resp)
 			return result.Result{Status: result.Fail, Reason: "dial: " + boundedErrorMessage(err)}, nil
@@ -50,7 +47,7 @@ func (echoDriver) Run(wsURL string, ctrl *control.Client, p Params) (result.Resu
 			negExt = negotiatedExt(resp)
 		}
 		closeResp(resp)
-		if diagnostic.reuseRead {
+		if smallBuffered {
 			wrapped, err := newEchoReuseReader(c, p.Size)
 			if err != nil {
 				_ = c.Close()
@@ -62,7 +59,7 @@ func (echoDriver) Run(wsURL string, ctrl *control.Client, p Params) (result.Resu
 	}
 
 	if p.Warmup > 0 {
-		_, _, _ = diagnostic.loop(conns, payload, p.Warmup, nil)
+		_, _, _ = echoLoop(conns, payload, p.Warmup, nil, worker)
 	}
 
 	s0, err := ctrl.Snapshot(false)
@@ -72,7 +69,7 @@ func (echoDriver) Run(wsURL string, ctrl *control.Client, p Params) (result.Resu
 	p.observePhase(PhaseMeasureStart)
 	inStart := inbound.Load()
 	t0 := time.Now()
-	ops, total, loopErr := diagnostic.loop(conns, payload, p.Duration, p.ObservePhase)
+	ops, total, loopErr := echoLoop(conns, payload, p.Duration, p.ObservePhase, worker)
 	dur := echoWindow(time.Since(t0), p.Duration)
 	inWire := inbound.Load() - inStart
 	s1, err := ctrl.Snapshot(false)
@@ -87,11 +84,12 @@ func (echoDriver) Run(wsURL string, ctrl *control.Client, p Params) (result.Resu
 	}
 
 	res := result.Result{
-		Status:     result.OK,
-		Ops:        ops,
-		DurationNs: dur.Nanoseconds(),
-		MBPerSec:   mbPerSec(ops, p.Size, dur),
-		MsgsPerSec: float64(ops) / dur.Seconds(),
+		ServerRuntime: &s1.Runtime,
+		Status:        result.OK,
+		Ops:           ops,
+		DurationNs:    dur.Nanoseconds(),
+		MBPerSec:      mbPerSec(ops, p.Size, dur),
+		MsgsPerSec:    float64(ops) / dur.Seconds(),
 		// Mean per-round-trip latency = window * concurrency / ops
 		MeanLat:    int64(float64(dur.Nanoseconds()) * float64(p.Conns) / float64(ops)),
 		Goroutines: s1.Mem.Goroutines,
@@ -105,18 +103,6 @@ func (echoDriver) Run(wsURL string, ctrl *control.Client, p Params) (result.Resu
 	res.BytesPerOp = attr.BytesPerOp
 	res.AllocsPerOp = attr.AllocsPerOp
 	res.NegotiatedExt = negExt
-	if diagnostic.noWireCount {
-		res.Asymmetry = append(res.Asymmetry, "diagnostic: raw inbound-byte accounting disabled")
-	}
-	if diagnostic.localCount {
-		res.Asymmetry = append(res.Asymmetry, "diagnostic: worker-local counts with completion-time deadline checks")
-	}
-	if diagnostic.sequential {
-		res.Asymmetry = append(res.Asymmetry, "diagnostic: sequential small raw echo client")
-	}
-	if diagnostic.reuseRead {
-		res.Asymmetry = append(res.Asymmetry, "diagnostic: Gorilla NextReader with reusable small-message buffer")
-	}
 	// Compression ratio = logical payload bytes / on-wire bytes read; >1 = wire smaller
 	if p.Compress && inWire > 0 {
 		res.CompressionRatio = float64(total) * float64(p.Size) / float64(inWire)
@@ -132,19 +118,26 @@ func echoWindow(elapsed, window time.Duration) time.Duration {
 	return elapsed
 }
 
-// echoLoop ping-pongs one message per conn until the deadline (each echo read concurrently with its write). snapped: ops at deadline, total: post-drain count
-func echoLoop(conns []loadConn, payload []byte, d time.Duration, observe func(Phase)) (snapped, total int64, err error) {
+type echoWorker func(loadConn, []byte, time.Time, *atomic.Int64, func(error))
+
+// echoLoop snapshots completed operations at the deadline and then drains in-flight replies.
+func echoLoop(conns []loadConn, payload []byte, d time.Duration, observe func(Phase), worker echoWorker) (snapped, total int64, err error) {
 	deadline := time.Now().Add(d)
 	var ops atomic.Int64
 	var firstErr error
 	var errOnce sync.Once
-	fail := func(err error) { errOnce.Do(func() { firstErr = err }) }
+	fail := func(err error) {
+		errOnce.Do(func() {
+			firstErr = err
+			closeAll(conns) // release peers blocked in their final round trip
+		})
+	}
 	var wg sync.WaitGroup
 	for _, c := range conns {
 		wg.Add(1)
 		go func(c loadConn) {
 			defer wg.Done()
-			echoConn(c, payload, deadline, &ops, fail)
+			worker(c, payload, deadline, &ops, fail)
 		}(c)
 	}
 	drained := make(chan struct{})
@@ -206,6 +199,26 @@ func echoConn(c loadConn, payload []byte, deadline time.Time, ops *atomic.Int64,
 		}
 		if res.n != len(payload) {
 			fail(errLen(res.n, len(payload)))
+			return
+		}
+		ops.Add(1)
+	}
+}
+
+// smallBufferedEchoConn handles one outstanding request with a single worker.
+func smallBufferedEchoConn(c loadConn, payload []byte, deadline time.Time, ops *atomic.Int64, fail func(error)) {
+	for time.Now().Before(deadline) {
+		if err := c.WriteMessage(binaryMessage, payload); err != nil {
+			fail(err)
+			return
+		}
+		_, msg, err := c.ReadMessage()
+		if err != nil {
+			fail(err)
+			return
+		}
+		if len(msg) != len(payload) {
+			fail(errLen(len(msg), len(payload)))
 			return
 		}
 		ops.Add(1)

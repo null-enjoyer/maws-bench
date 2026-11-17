@@ -11,9 +11,10 @@ import (
 
 // Options configures an adapter's per-connection behaviour for a workload run
 type Options struct {
-	Compression    bool  // enable permessage-deflate
-	MaxMessageSize int64 // per-message read limit in bytes
-	AutoPong       bool  // automatically reply to pings
+	Engine         result.EngineMethod // maws Engine only
+	Compression    bool                // enable permessage-deflate
+	MaxMessageSize int64               // per-message read limit in bytes
+	AutoPong       bool                // automatically reply to pings
 }
 
 // Caps declares an adapter's capabilities and any disclosed behavioural

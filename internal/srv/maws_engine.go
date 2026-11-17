@@ -3,13 +3,13 @@
 package srv
 
 import (
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
-	"os"
 	"runtime"
-	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/null-enjoyer/maws"
@@ -68,80 +68,86 @@ func (a mawsEngine) ServeIdle(ln net.Listener, opt Options) (Handle, error) {
 }
 
 func (a mawsEngine) serve(ln net.Listener, opt Options, h maws.Handler) (Handle, error) {
-	admission := os.Getenv("MAWS_DIAG_ADMISSION")
-	if admission != "" && admission != "http" && admission != "direct" {
-		return nil, fmt.Errorf("MAWS_DIAG_ADMISSION must be http or direct")
+	method := opt.Engine
+	if method.Acceptors < 0 || method.Workers < 0 ||
+		!method.ValidAdmission() ||
+		(method.Spin != "" && method.Spin != "default" && method.Spin != "disabled") {
+		_ = ln.Close()
+		return nil, fmt.Errorf("invalid Engine method: %+v", method)
 	}
-	shards := runtime.NumCPU()
-	if v := os.Getenv("MAWS_DIAG_WORKERS"); v != "" {
-		n, err := strconv.Atoi(v)
-		if err != nil || n < 1 {
-			return nil, fmt.Errorf("MAWS_DIAG_WORKERS must be positive")
+	if method.Admission == "native" {
+		if _, ok := ln.(*net.TCPListener); !ok {
+			_ = ln.Close()
+			return nil, fmt.Errorf("native Engine admission requires *net.TCPListener, got %T", ln)
 		}
-		shards = n
+	}
+	shards := method.Workers
+	if shards == 0 {
+		shards = runtime.NumCPU()
 	}
 	spin := 0
-	if v := os.Getenv("MAWS_DIAG_SPIN"); v != "" {
-		n, err := strconv.Atoi(v)
-		if err != nil {
-			return nil, fmt.Errorf("invalid MAWS_DIAG_SPIN: %w", err)
-		}
-		spin = n
+	if method.Spin == "disabled" {
+		spin = -1
 	}
 	eng, err := maws.NewEngine(h, maws.EngineOptions{Upgrader: a.up(opt), Workers: shards, SpinBudget: spin})
 	if err != nil {
+		_ = ln.Close()
 		return nil, err
 	}
 	listeners := []net.Listener{ln}
-	if v := os.Getenv("MAWS_DIAG_ACCEPTORS"); v != "" {
-		count, parseErr := strconv.Atoi(v)
-		if parseErr != nil || (count != 1 && count != 4) {
-			_ = eng.Close()
-			_ = ln.Close()
-			return nil, fmt.Errorf("invalid diagnostic acceptor count %q: want 1 or 4", v)
-		}
+	if method.Acceptors > 0 {
 		keepAlive := time.Duration(0)
 		if _, idle := h.(*mawsEngineIdle); idle {
 			keepAlive = -1
 		}
-		listeners, err = engineReusePortListeners(ln, count, keepAlive)
+		listeners, err = engineReusePortListeners(ln, method.Acceptors, keepAlive)
 		if err != nil {
 			_ = eng.Close()
 			_ = ln.Close()
 			return nil, err
 		}
 	}
-	handle := &engineHandle{eng: eng, shards: shards, listeners: listeners}
-	if admission != "direct" {
+	handle := &engineHandle{eng: eng, shards: shards, listeners: listeners, serveErrors: make([]error, len(listeners))}
+	serve := eng.Serve
+	switch method.Admission {
+	case "native":
+		// The reserved listener was checked above. Each reuseport listener is
+		// created by net.ListenConfig.Listen on the same TCP network.
+		serve = func(l net.Listener) error { return eng.ServeNative(l.(*net.TCPListener)) }
+	case "", "http":
 		handle.hs = &http.Server{Handler: eng.Handler()}
+		serve = handle.hs.Serve
 	}
-	for _, listener := range listeners {
-		handle.servers.Add(1)
-		go func() {
-			defer handle.servers.Done()
-			if handle.hs != nil {
-				_ = handle.hs.Serve(listener)
-			} else {
-				_ = eng.Serve(listener)
+	for i, listener := range listeners {
+		handle.servers.Go(func() {
+			err := serve(listener)
+			if handle.closing.Load() && (errors.Is(err, net.ErrClosed) || errors.Is(err, http.ErrServerClosed)) {
+				return
 			}
-		}()
+			if err != nil {
+				handle.serveErrors[i] = fmt.Errorf("Engine listener %d: %w", i+1, err)
+			}
+		})
 	}
 	return handle, nil
 }
 
 // engineHandle: Live reads the engine's own conn count, not a separate counter
 type engineHandle struct {
-	shards    int
-	eng       *maws.Engine
-	hs        *http.Server
-	listeners []net.Listener
-	servers   sync.WaitGroup
+	shards      int
+	eng         *maws.Engine
+	hs          *http.Server
+	listeners   []net.Listener
+	servers     sync.WaitGroup
+	closing     atomic.Bool
+	serveErrors []error // one writer per listener, read only after servers.Wait
 }
 
 func (h *engineHandle) EngineShards() int { return h.shards }
 
 func (h *engineHandle) Live() int { return h.eng.Count() }
 func (h *engineHandle) Close() error {
+	h.closing.Store(true)
 	for _, listener := range h.listeners {
 		_ = listener.Close()
 	}
@@ -150,7 +156,7 @@ func (h *engineHandle) Close() error {
 	}
 	err := h.eng.Close()
 	h.servers.Wait()
-	return err
+	return errors.Join(err, errors.Join(h.serveErrors...))
 }
 
 type mawsEngineEcho struct{}

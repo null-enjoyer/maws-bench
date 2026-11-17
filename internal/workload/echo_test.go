@@ -104,7 +104,7 @@ func TestEchoLoopExcludesDrain(t *testing.T) {
 		time.Sleep(time.Until(t0.Add(window + drainDelay)))
 		c.grants <- struct{}{}
 	}()
-	ops, total, err := echoLoop([]loadConn{c}, payload, window, nil)
+	ops, total, err := echoLoop([]loadConn{c}, payload, window, nil, echoConn)
 	elapsed := time.Since(t0)
 	if err != nil {
 		t.Fatalf("echoLoop error: %v", err)
@@ -150,7 +150,7 @@ func TestEchoLoopFastDrain(t *testing.T) {
 		conns[i] = fakes[i]
 	}
 
-	ops, total, err := echoLoop(conns, []byte("ping"), window, nil)
+	ops, total, err := echoLoop(conns, []byte("ping"), window, nil, echoConn)
 	if err != nil {
 		t.Fatalf("echoLoop error: %v", err)
 	}
@@ -177,7 +177,7 @@ func TestEchoLoopFastDrain(t *testing.T) {
 func TestEchoLoopErrorReturnsEarly(t *testing.T) {
 	const window = 30 * time.Second
 	t0 := time.Now()
-	ops, total, err := echoLoop([]loadConn{newFailWriteConn()}, []byte("ping"), window, nil)
+	ops, total, err := echoLoop([]loadConn{newFailWriteConn()}, []byte("ping"), window, nil, echoConn)
 	elapsed := time.Since(t0)
 	if err == nil {
 		t.Fatal("echoLoop error = nil, want write error")

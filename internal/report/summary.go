@@ -39,7 +39,7 @@ type CellSummary struct {
 // cellKey identifies a cell uniquely, including the library
 func cellKey(c result.Cell) string {
 	return fmt.Sprintf("%s|%s|%s|%d|%d|%d|%t|%s|%t|%s",
-		c.Lib, c.Workload, c.Payload, c.Size, c.Conns, c.Rate, c.Compress, c.Pacing, c.Pinned, compressionKey(c)) + latencyMethodKey(c) + idleTransportKey(c)
+		c.Lib, c.Workload, c.Payload, c.Size, c.Conns, c.Rate, c.Compress, c.Pacing, c.Pinned, compressionKey(c)) + latencyMethodKey(c) + idleTransportKey(c) + echoAxis(c) + engineAxis(c)
 }
 
 // seedForKey derives a deterministic statistics seed from a cell key, so
@@ -328,7 +328,7 @@ func aggregate(results []result.Result) []CellSummary {
 		if a.IdleTCPKeepAlive != b.IdleTCPKeepAlive {
 			return a.IdleTCPKeepAlive < b.IdleTCPKeepAlive
 		}
-		return compressionKey(a) < compressionKey(b)
+		return cellKey(a) < cellKey(b)
 	})
 	return out
 }

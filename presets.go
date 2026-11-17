@@ -67,7 +67,8 @@ func (l *LibList) UnmarshalYAML(node *yaml.Node) error {
 // Preset is a fully resolved benchmark configuration: the global run knobs plus
 // the workloads to exercise and the axes each one sweeps
 type Preset struct {
-	Name string `yaml:"-"` // set during Resolve, not in YAML
+	Method methodSpec `yaml:",inline"`
+	Name   string     `yaml:"-"` // set during Resolve, not in YAML
 
 	Reps     int      `yaml:"reps"`
 	Duration Duration `yaml:"duration"` // measured window per rep
@@ -534,6 +535,9 @@ func (s *presetSet) ResolvedYAML(name string) ([]byte, error) {
 // known providers and payloads, valid compression and pacing, and consistent
 // rate specs
 func (p Preset) validate() error {
+	if _, err := resolveMethod(methodSpec{}, p.Method); err != nil {
+		return fmt.Errorf("preset %q: %w", p.Name, err)
+	}
 	// A missing reps/duration decodes to zero, which would run the cell zero
 	// times (or for no measured window) and produce an empty report; reject it so
 	// the misconfiguration surfaces instead of a silent no-op

@@ -151,6 +151,10 @@ const IdleTCPKeepAliveDisabled = "disabled-both-endpoints"
 
 // Cell identifies one benchmark configuration - a single point in the test matrix
 type Cell struct {
+	Engine           *EngineMethod       `json:"engine,omitempty"`
+	EchoClient       string              `json:"echo_client,omitempty"` // effective loop after size and compression selection
+	EchoLoadLibrary  string              `json:"echo_load_library,omitempty"`
+	LegacyMethod     string              `json:"legacy_method,omitempty"`      // recovered from an archived prototype run
 	IdleTCPKeepAlive string              `json:"idle_tcp_keepalive,omitempty"` // empty when the transport policy was not recorded
 	LatencyMethod    *LatencyMethod      `json:"latency_method,omitempty"`
 	Lib              string              `json:"lib"`                   // server adapter under test (maws, gorilla, ...)

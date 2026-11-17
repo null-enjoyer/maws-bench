@@ -13,7 +13,7 @@ import (
 func fullEnv() Env {
 	return Env{
 		Timestamp:   "2026-07-14T00:00:00Z",
-		RunSettings: map[string]string{"MAWS_DIAG_ADMISSION": "direct"},
+		RunSettings: map[string]string{"engine-admission": "direct"},
 		GitSHA:      "acb3252",
 		GoVersion:   "go1.25.0",
 		GOOS:        "linux",

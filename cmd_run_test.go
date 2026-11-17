@@ -28,7 +28,7 @@ func TestRunArchiveCapturesCLIOverridesOutsideCheckout(t *testing.T) {
 	run := exec.Command(bin, "run",
 		"--preset", "smoke", "--lib", "maws-conn", "--base-gpc", "maws-conn",
 		"--workload", "echo", "--sizes", "64B", "--conns", "1", "--payload", "random",
-		"--compress", "raw", "--reps", "1", "--duration", "100ms", "--out", outBase)
+		"--compress", "raw", "--echo-client", "small-buffered", "--reps", "1", "--duration", "100ms", "--out", outBase)
 	run.Dir = root
 	if out, err := run.CombinedOutput(); err != nil {
 		t.Fatalf("run copied bench outside checkout: %v\n%s", err, out)
@@ -57,6 +57,10 @@ func TestRunArchiveCapturesCLIOverridesOutsideCheckout(t *testing.T) {
 
 	var env report.Env
 	readJSONTestFile(t, filepath.Join(dir, "env.json"), &env)
+	if env.RunSettings["echo-client"] != "small-buffered" || archived.RunSettings["echo-client"] != "small-buffered" ||
+		p.Cell.EchoClient != "small-buffered" || p.Cell.EchoLoadLibrary != "gorilla" || p.Cell.Engine != nil {
+		t.Fatalf("echo method metadata: env=%v run=%v cell=%+v", env.RunSettings, archived.RunSettings, p.Cell)
+	}
 	if env.Executable.Name != "bench-old" || env.Executable.Revision == "" || len(env.Executable.SHA256) != 64 {
 		t.Fatalf("executable provenance = %+v", env.Executable)
 	}

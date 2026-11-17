@@ -31,16 +31,16 @@ func engineReusePortListeners(ln net.Listener, count int, keepAlive time.Duratio
 // joinEngineReusePortGroup keeps ln bound throughout. On error it closes only
 // newly created listeners and restores ln's socket option.
 func joinEngineReusePortGroup(ln net.Listener, count int, listen func(string, string) (net.Listener, error)) ([]net.Listener, error) {
-	if count != 1 && count != 4 {
-		return nil, fmt.Errorf("diagnostic acceptor count must be 1 or 4")
+	if count < 1 {
+		return nil, fmt.Errorf("acceptor count must be positive")
 	}
 	tcp, ok := ln.(*net.TCPListener)
 	if !ok {
-		return nil, fmt.Errorf("diagnostic acceptors require a TCP listener")
+		return nil, fmt.Errorf("acceptors require a TCP listener")
 	}
 	addr := tcp.Addr().(*net.TCPAddr)
 	if !addr.IP.IsLoopback() {
-		return nil, fmt.Errorf("diagnostic acceptors require a loopback address")
+		return nil, fmt.Errorf("acceptors require a loopback address")
 	}
 	network := "tcp6"
 	if addr.IP.To4() != nil {
@@ -63,8 +63,7 @@ func joinEngineReusePortGroup(ln net.Listener, count int, listen func(string, st
 	if optionErr != nil {
 		return nil, optionErr
 	}
-	listeners := make([]net.Listener, 1, count)
-	listeners[0] = ln
+	listeners := []net.Listener{ln}
 	for len(listeners) < count {
 		next, err := listen(network, addr.String())
 		if err != nil {
@@ -74,7 +73,7 @@ func joinEngineReusePortGroup(ln net.Listener, count int, listen func(string, st
 			_ = raw.Control(func(fd uintptr) {
 				_ = unix.SetsockoptInt(int(fd), unix.SOL_SOCKET, unix.SO_REUSEPORT, oldValue)
 			})
-			return nil, fmt.Errorf("bind diagnostic acceptor %d: %w", len(listeners)+1, err)
+			return nil, fmt.Errorf("bind acceptor %d: %w", len(listeners)+1, err)
 		}
 		listeners = append(listeners, next)
 	}

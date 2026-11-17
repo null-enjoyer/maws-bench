@@ -204,6 +204,7 @@ func (churnDriver) Run(wsURL string, ctrl *control.Client, p Params) (result.Res
 		res.Reason = ctrlReason
 		return res, nil
 	}
+	res.ServerRuntime = &s1.Runtime
 	if hs == 0 {
 		res.Status = result.Fail
 		res.Reason = "zero churn cycles completed"

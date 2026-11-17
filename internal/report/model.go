@@ -160,6 +160,7 @@ func (g GlanceCells) Cell(base string) Cell {
 // WorkloadView is one workload section: headline metric, ordered library columns, the
 // headline+supporting tables, and workload notes
 type WorkloadView struct {
+	MixedMethods          bool          `json:"mixed_methods,omitempty"`
 	MixedIdleTCPKeepAlive bool          `json:"mixed_idle_tcp_keepalive,omitempty"`
 	Key                   string        `json:"key"`
 	Title                 string        `json:"title"`

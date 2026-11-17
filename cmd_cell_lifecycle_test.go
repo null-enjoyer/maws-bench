@@ -4,14 +4,18 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
+	"net"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
 
 	"github.com/null-enjoyer/maws-bench/internal/result"
+	"github.com/null-enjoyer/maws-bench/internal/srv"
 	"github.com/null-enjoyer/maws-bench/internal/workload"
 )
 
@@ -22,6 +26,18 @@ func init() {
 	}
 	switch os.Args[1] {
 	case "serve":
+		if mode == "native_acceptor_failure" {
+			engine, err := srv.Get("maws-engine")
+			if err != nil {
+				panic(err)
+			}
+			srv.Register(failedAcceptorAdapter{engine})
+			if err := cmdServe(os.Args[2:]); err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
+			os.Exit(0)
+		}
 		if path := os.Getenv("WSBENCH_TEST_CHILD_STARTED"); path != "" {
 			_ = os.WriteFile(path, []byte("started"), 0o600)
 		}
@@ -147,5 +163,40 @@ func TestCellPersistsActualLoadExitBeforeResultFailure(t *testing.T) {
 				t.Fatalf("missing exit/failure records: exit=%t failure=%t", seenExit, seenFailure)
 			}
 		})
+	}
+}
+
+type failedAcceptorAdapter struct{ srv.Adapter }
+
+func (failedAcceptorAdapter) Name() string { return "test-failed-native-acceptor" }
+func (a failedAcceptorAdapter) ServeEcho(ln net.Listener, opt srv.Options) (srv.Handle, error) {
+	h, err := a.Adapter.ServeEcho(ln, opt)
+	if err == nil {
+		_ = ln.Close() // first acceptor fails, second stays available
+	}
+	return h, err
+}
+
+func TestNativeAcceptorFailureFailsCellAtShutdown(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("Linux native admission")
+	}
+	t.Setenv("WSBENCH_TEST_LIFECYCLE_CHILD", "native_acceptor_failure")
+	t.Setenv("WSBENCH_TEST_LOAD_STARTED", filepath.Join(t.TempDir(), "started"))
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := result.Cell{Lib: "test-failed-native-acceptor", Workload: "echo",
+		Engine: &result.EngineMethod{Admission: "native", Acceptors: 2, Workers: 1, Spin: "disabled"}}
+	r, err := runCell(self, c, workload.Params{}, 0, nil)
+	if err == nil || r.Status != result.Fail || !strings.Contains(r.Reason, "Engine listener 1") || r.Ops != 123 {
+		t.Fatalf("serve shutdown did not invalidate measured cell: result=%+v err=%v", r, err)
+	}
+	health := newRunHealth([]plan{{cell: c, reps: 1}})
+	health.record(r)
+	health.finish(nil)
+	if !health.failed() || health.Totals.Fail != 1 {
+		t.Fatalf("degraded native acceptors passed health: %+v", health)
 	}
 }

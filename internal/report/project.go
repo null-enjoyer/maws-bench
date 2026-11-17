@@ -385,6 +385,10 @@ func projectWorkload(wl string, subs []CellSummary) WorkloadView {
 	notes := append([]string{}, workloadNotes(wl)...)
 	notes = append(notes, accountingNotes(wl, subs)...)
 	notes = append(notes, compressionNotes(subs)...)
+	mixedMethods := varying["engine_method"] || varying["echo_method"]
+	if mixedMethods {
+		notes = append(notes, "Multiple benchmark methods are present. Compare the individual rows for each method.")
+	}
 	if varying["idle_tcp_keepalive"] {
 		notes = append(notes, "Idle TCP keepalive policies differ. Overview curves are omitted; compare rows with the same recorded policy.")
 	}
@@ -392,6 +396,7 @@ func projectWorkload(wl string, subs []CellSummary) WorkloadView {
 	headline := MetricDef{Metric: h.metric, Label: h.label, Unit: h.unit, LowerBetter: h.lowerBetter}
 	wv := WorkloadView{
 		MixedIdleTCPKeepAlive: varying["idle_tcp_keepalive"],
+		MixedMethods:          mixedMethods,
 		Key:                   wl,
 		Title:                 titleFor(wl),
 		Headline:              headline,
@@ -1120,7 +1125,14 @@ func projectFootnotes(summaries []CellSummary) FootnotesBlock {
 	seen := map[string]bool{}
 	asym := []string{}
 	for _, s := range summaries {
-		for _, disclosure := range []string{compressionDisclosure(s.Cell), idleTransportDisclosure(s.Cell)} {
+		engine, echo := engineMethod(s.Cell), echoMethod(s.Cell)
+		if engine != "" {
+			engine = s.Cell.Lib + " uses " + engine + "."
+		}
+		if echo != "" {
+			echo = "Echo load method: " + echo + "."
+		}
+		for _, disclosure := range []string{compressionDisclosure(s.Cell), idleTransportDisclosure(s.Cell), engine, echo} {
 			if disclosure != "" && !seen[disclosure] {
 				seen[disclosure] = true
 				asym = append(asym, disclosure)

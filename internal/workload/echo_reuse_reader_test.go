@@ -13,22 +13,6 @@ import (
 )
 
 func TestEchoReuseReaderGuards(t *testing.T) {
-	for _, name := range []string{"MAWS_DIAG_ECHO_NO_WIRE_COUNT", "MAWS_DIAG_ECHO_LOCAL_COUNT", "MAWS_DIAG_ECHO_SEQUENTIAL"} {
-		t.Setenv(name, "")
-	}
-	t.Setenv("MAWS_DIAG_ECHO_REUSE_READ", "1")
-	previous := LoadClient()
-	t.Cleanup(func() { UseLoadClient(previous) })
-	UseLoadClient("gorilla")
-	for _, p := range []Params{{Size: 0}, {Size: 1025}, {Size: 1024, Compress: true}} {
-		if _, err := echoDiagnosticOptions(p); err == nil {
-			t.Fatalf("accepted %+v", p)
-		}
-	}
-	UseLoadClient("maws")
-	if _, err := echoDiagnosticOptions(Params{Size: 1024}); err == nil {
-		t.Fatal("accepted non-Gorilla client")
-	}
 	if _, err := newEchoReuseReader(newFastEchoConn(), 4); err == nil {
 		t.Fatal("accepted non-Gorilla connection")
 	}
@@ -160,26 +144,21 @@ func TestEchoReuseReaderPreservesReadLimit(t *testing.T) {
 	}
 }
 
-func TestEchoReuseReaderBothLoops(t *testing.T) {
-	for _, sequential := range []bool{false, true} {
-		d := echoDiagnostic{sequential: sequential, reuseRead: true}
-		t.Run(diagnosticName(d), func(t *testing.T) {
-			c := openEchoReusePeer(t, 1024, func(c *gorillaws.Conn) {
-				for {
-					typ, reader, err := c.NextReader()
-					if err != nil {
-						return
-					}
-					msg, err := io.ReadAll(reader)
-					if err != nil || c.WriteMessage(typ, msg) != nil {
-						return
-					}
-				}
-			})
-			ops, total, err := d.loop([]loadConn{c}, make([]byte, 1024), 25*time.Millisecond, nil)
-			if err != nil || ops <= 0 || total < ops {
-				t.Fatalf("ops=%d total=%d err=%v", ops, total, err)
+func TestSmallBufferedEchoPeer(t *testing.T) {
+	c := openEchoReusePeer(t, 1024, func(c *gorillaws.Conn) {
+		for {
+			typ, reader, err := c.NextReader()
+			if err != nil {
+				return
 			}
-		})
+			msg, err := io.ReadAll(reader)
+			if err != nil || c.WriteMessage(typ, msg) != nil {
+				return
+			}
+		}
+	})
+	ops, total, err := echoLoop([]loadConn{c}, make([]byte, 1024), 25*time.Millisecond, nil, smallBufferedEchoConn)
+	if err != nil || ops <= 0 || total < ops {
+		t.Fatalf("ops=%d total=%d err=%v", ops, total, err)
 	}
 }

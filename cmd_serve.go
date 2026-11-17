@@ -24,7 +24,13 @@ func cmdServe(args []string) error {
 	wl := fs.String("workload", "echo", "workload (selects server archetype)")
 	compress := fs.Bool("compress", false, "negotiate permessage-deflate")
 	maxMsg := fs.Int64("max-msg", 512<<20, "max inbound message bytes")
+	var methodFlags methodSpec
+	methodFlags.engineFlags(fs)
 	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	method, err := resolveMethod(methodFlags, methodSpec{})
+	if err != nil {
 		return err
 	}
 	raiseFDLimit()
@@ -58,6 +64,7 @@ func cmdServe(args []string) error {
 		return err
 	}
 	opt := srv.Options{
+		Engine:         method.engine,
 		Compression:    *compress,
 		MaxMessageSize: *maxMsg,
 		// Let idle servers answer WebSocket pings

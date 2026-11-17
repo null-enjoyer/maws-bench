@@ -76,7 +76,7 @@ func archiveRun(name, source string, args []string, loadClient string, pinReques
 	}
 	placement := pinPlacement()
 	available := placement.Unavailable == ""
-	out := runArchive{RunSettings: report.RunSettings(), Schema: 1, Preset: name, Source: source, Arguments: append([]string(nil), args...),
+	out := runArchive{Schema: 1, Preset: name, Source: source, Arguments: append([]string(nil), args...),
 		LoadClient: loadClient, Pin: pinArchive{Requested: pinRequested, Available: available, ServeCPUs: placement.Serve, LoadCPUs: placement.Load, Policy: placement.Policy, AllowedCPUs: placement.Allowed, Unavailable: placement.Unavailable},
 		Baselines: runBaselines{Epoll: opts.BaseEpoll, GPC: opts.BaseGPC, Stream: opts.BaseStream}}
 	out.Plans = archivePlans(plans, func(kind payload.Kind, size int) string {
@@ -157,6 +157,9 @@ func cmdRun(args []string) (runErr error) {
 	baseStreamF := fs.String("base-stream", "", "report baseline for the streaming-API group, overriding the preset's `base_stream` (e.g. maws-stream)")
 	valuesF := fs.String("values", "relative", "report cell notation: relative (multiples of each group's baseline) or absolute")
 	diagnosticsF := fs.Bool("diagnostics", true, "collect capped lifecycle and external host/process diagnostics (disable for overhead calibration)")
+	var methodFlags methodSpec
+	methodFlags.engineFlags(fs)
+	methodFlags.echoFlag(fs)
 	fs.Usage = func() { runUsage(fs) }
 	if err := fs.Parse(args); err != nil {
 		if err == flag.ErrHelp {
@@ -184,6 +187,13 @@ func cmdRun(args []string) (runErr error) {
 		return err
 	}
 
+	method, err := resolveMethod(methodFlags, preset.Method)
+	if err != nil {
+		return err
+	}
+	if err := validateLoadClient(*loadClF); err != nil {
+		return err
+	}
 	conns, err := parseInts(*connsF)
 	if err != nil {
 		return fmt.Errorf("--conns: %w", err)
@@ -241,6 +251,9 @@ func cmdRun(args []string) (runErr error) {
 	// CLI overrides beat both the run-level values and any per-workload override
 	// already resolved into the plans (idle keeps its fixed memory-settle hold)
 	for i := range plans {
+		if err := method.apply(&plans[i].cell, loadClientFlag); err != nil {
+			return err
+		}
 		if *repsOverride > 0 {
 			plans[i].reps = *repsOverride
 		}
@@ -270,7 +283,13 @@ func cmdRun(args []string) (runErr error) {
 	env.Preset = *presetName
 	run := archiveRun(*presetName, set.source, args, loadClientFlag, pinCPU, plans, repOpts)
 	run.Diagnostics = archiveDiagnostics(*diagnosticsF)
-	specYAML, err := set.RawYAML(*presetName, baselineOverrides(repOpts))
+	overrides := baselineOverrides(repOpts)
+	for k, v := range method.settings() {
+		env.RunSettings[k] = v
+		overrides[k] = v
+	}
+	run.RunSettings = env.RunSettings
+	specYAML, err := set.RawYAML(*presetName, overrides)
 	if err != nil {
 		return fmt.Errorf("resolve archived preset: %w", err)
 	}

@@ -37,7 +37,7 @@ func writeBenchmarks(path string, summaries []CellSummary, env Env, gomaxprocs i
 		// benchstat still parses the line.
 		name := "BenchmarkEcho/" + s.Cell.Lib + "/" + s.Cell.Payload + "/" +
 			sizeLabel(s.Cell.Size) + "/c" + itoa(s.Cell.Conns) + "/" +
-			compressionBenchmarkAxis(s.Cell) + procSuffix(gomaxprocs)
+			compressionBenchmarkAxis(s.Cell) + echoAxis(s.Cell) + engineAxis(s.Cell) + procSuffix(gomaxprocs)
 		b.WriteString(name)
 		b.WriteString("\t")
 		b.WriteString(itoa(s.Reps))

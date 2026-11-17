@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+	"github.com/null-enjoyer/maws-bench/internal/result"
 	"golang.org/x/sys/unix"
 )
 
@@ -48,7 +49,7 @@ func acceptorTestFD(t *testing.T, ln net.Listener) (int, int) {
 }
 
 func TestEngineReusePortKeepsReservedListener(t *testing.T) {
-	for _, count := range []int{1, 4} {
+	for _, count := range []int{1, 2, 4} {
 		t.Run(fmt.Sprint(count), func(t *testing.T) {
 			ln := acceptorTestListener(t)
 			originalFD, originalOption := acceptorTestFD(t, ln)
@@ -200,27 +201,21 @@ func TestEngineReusePortRejectsClosedListener(t *testing.T) {
 }
 
 func TestEngineAcceptorLifecycle(t *testing.T) {
-	for _, admission := range []string{"http", "direct"} {
-		for _, acceptors := range []string{"", "1", "4"} {
-			t.Run(admission+"/"+acceptors, func(t *testing.T) {
-				t.Setenv("MAWS_DIAG_ADMISSION", admission)
-				t.Setenv("MAWS_DIAG_ACCEPTORS", acceptors)
-				t.Setenv("MAWS_DIAG_WORKERS", "2")
+	for _, admission := range []string{"http", "direct", "native"} {
+		for _, acceptors := range []int{0, 1, 2, 4} {
+			t.Run(fmt.Sprintf("%s/%d", admission, acceptors), func(t *testing.T) {
 				ln := acceptorTestListener(t)
-				handle, err := (mawsEngine{}).ServeEcho(ln, Options{})
+				handle, err := (mawsEngine{}).ServeEcho(ln, Options{Engine: result.EngineMethod{Admission: admission, Acceptors: acceptors, Workers: 2}})
 				if err != nil {
 					t.Fatal(err)
 				}
 				t.Cleanup(func() { _ = handle.Close() })
 				h := handle.(*engineHandle)
-				count := 1
-				if acceptors == "4" {
-					count = 4
-				}
+				count := max(1, acceptors)
 				if len(h.listeners) != count || h.EngineShards() != 2 {
 					t.Fatalf("listeners=%d shards=%d", len(h.listeners), h.EngineShards())
 				}
-				if acceptors == "" {
+				if acceptors == 0 {
 					_, option := acceptorTestFD(t, ln)
 					if option != 0 {
 						t.Fatal("default enabled reuseport")
@@ -281,17 +276,45 @@ func TestEngineAcceptorLifecycle(t *testing.T) {
 }
 
 func TestEngineAcceptorStartupErrorClosesListener(t *testing.T) {
-	for _, acceptors := range []string{"bad", "0", "2"} {
-		t.Run(acceptors, func(t *testing.T) {
-			t.Setenv("MAWS_DIAG_ACCEPTORS", acceptors)
-			t.Setenv("MAWS_DIAG_WORKERS", "1")
-			ln := acceptorTestListener(t)
-			if h, err := (mawsEngine{}).ServeEcho(ln, Options{}); err == nil || h != nil {
-				t.Fatalf("invalid count accepted: %v %v", h, err)
-			}
-			if _, err := ln.Accept(); !errors.Is(err, net.ErrClosed) {
-				t.Fatalf("startup leaked listener: %v", err)
-			}
-		})
+	ln := acceptorTestListener(t)
+	if h, err := (mawsEngine{}).ServeEcho(ln, Options{Engine: result.EngineMethod{Acceptors: -1}}); err == nil || h != nil {
+		t.Fatalf("invalid count accepted: %v %v", h, err)
+	}
+	if _, err := ln.Accept(); !errors.Is(err, net.ErrClosed) {
+		t.Fatalf("startup leaked listener: %v", err)
+	}
+}
+
+func TestNativeAdmissionRejectsWrappedListenerBeforeStartup(t *testing.T) {
+	tcp := acceptorTestListener(t)
+	wrapped := struct{ net.Listener }{tcp}
+	opt := Options{Engine: result.EngineMethod{Admission: "native", Acceptors: 2}}
+	if h, err := (mawsEngine{}).ServeEcho(wrapped, opt); err == nil || h != nil {
+		t.Fatalf("native accepted wrapped listener: handle=%v error=%v", h, err)
+	}
+	if _, err := tcp.Accept(); !errors.Is(err, net.ErrClosed) {
+		t.Fatalf("native startup leaked listener: %v", err)
+	}
+}
+
+func TestNativeListenerFailureReachesHandleClose(t *testing.T) {
+	ln := acceptorTestListener(t)
+	opt := Options{Engine: result.EngineMethod{Admission: "native", Workers: 1, Acceptors: 2}}
+	handle, err := (mawsEngine{}).ServeEcho(ln, opt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := handle.(*engineHandle)
+	t.Cleanup(func() { _ = h.Close() })
+	// Stop the listeners while the adapter still owns a running Engine. A
+	// benchmark with fewer active acceptors must fail when the child exits.
+	for _, l := range h.listeners {
+		if err := l.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h.servers.Wait()
+	if err := h.Close(); !errors.Is(err, net.ErrClosed) {
+		t.Fatalf("lost asynchronous listener failure: %v", err)
 	}
 }

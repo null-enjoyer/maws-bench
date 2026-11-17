@@ -60,6 +60,7 @@ func runCell(self string, c result.Cell, p workload.Params, rep int, diagnostics
 
 	serveArgs := []string{"serve", "--lib", c.Lib, "--workload", c.Workload,
 		"--max-msg", itoa64(maxMsgFor(c.Size))}
+	serveArgs = append(serveArgs, engineArgs(c.Engine)...)
 	if c.Compress {
 		serveArgs = append(serveArgs, "--compress")
 	}
@@ -86,6 +87,9 @@ func runCell(self string, c result.Cell, p workload.Params, rep int, diagnostics
 		observations.exited("serve", exit)
 		if !exit.Expected || exit.Forced || exit.Error != "" {
 			reason := fmt.Sprintf("serve %s/%s exited unexpectedly (code=%d expected=%t forced=%t): %s", c.Lib, c.Workload, exit.ExitCode, exit.Expected, exit.Forced, exit.Error)
+			if stderr := strings.TrimSpace(exit.Stderr); stderr != "" {
+				reason = appendReason(reason, boundedText(stderr, 2048))
+			}
 			if runErr != nil {
 				res.Reason = appendReason(res.Reason, runErr.Error())
 			}
@@ -124,6 +128,9 @@ func runCell(self string, c result.Cell, p workload.Params, rep int, diagnostics
 		"--duration", p.Duration.String(), "--warmup", p.Warmup.String(),
 		"--target-conns", itoa(p.TargetConns), "--rep", itoa(rep),
 		"--load-client", loadClientFlag}
+	if c.EchoClient != "" {
+		loadArgs = append(loadArgs, "--echo-client", c.EchoClient)
+	}
 	if c.Compress {
 		loadArgs = append(loadArgs, "--compress")
 	}
@@ -198,6 +205,10 @@ func runCell(self string, c result.Cell, p workload.Params, rep int, diagnostics
 	if err := json.Unmarshal(lastJSONLine(out.Bytes()), &res); err != nil {
 		observations.event("result_parse_error", "", err.Error())
 		return result.Result{}, fmt.Errorf("parse load result: %w (out=%q)", err, boundedText(out.String(), 2048))
+	}
+	if c.EchoClient != "" && (res.EchoClient != c.EchoClient || res.EchoLoadLibrary != c.EchoLoadLibrary) {
+		return result.Result{}, fmt.Errorf("load reported echo method %s/%s, planned %s/%s",
+			res.EchoLoadLibrary, res.EchoClient, c.EchoLoadLibrary, c.EchoClient)
 	}
 	// Stamp the effective (pinned-stamped) cell for the manual `bench cell` path;
 	// `bench run` overwrites Cell with its own plan cell
@@ -364,11 +375,21 @@ func cmdCell(args []string) error {
 	pin := fs.Bool("pin", false, "pin serve/load to disjoint CPU halves via taskset (latency cells only)")
 	pacing := fs.String("pacing", "", "latency arrival pattern: spread (default; staggered) or batch (synchronized burst)")
 	diagnosticsPath := fs.String("diagnostics-file", "", "optional capped diagnostics JSONL file (disabled when empty)")
+	var methodFlags methodSpec
+	methodFlags.engineFlags(fs)
+	methodFlags.echoFlag(fs)
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if !workload.ValidPacing(*pacing) {
 		return fmt.Errorf("--pacing %q invalid (want spread or batch)", *pacing)
+	}
+	method, err := resolveMethod(methodFlags, methodSpec{})
+	if err != nil {
+		return err
+	}
+	if err := validateLoadClient(*loadCl); err != nil {
+		return err
 	}
 	loadClientFlag = *loadCl
 	pinCPU = *pin
@@ -384,6 +405,9 @@ func cmdCell(args []string) error {
 	}
 	c := result.Cell{Lib: *lib, Workload: *wl, Payload: *pl, Size: *size,
 		Conns: *conns, Rate: *rate, Compress: *compress, Pacing: pace}
+	if err := method.apply(&c, *loadCl); err != nil {
+		return err
+	}
 	p := workload.Params{Payload: payload.Kind(*pl), Size: *size, Conns: *conns,
 		Rate: *rate, Compress: *compress, Duration: *dur, Warmup: *warmup,
 		TargetConns: *targetConns, Pacing: pace}

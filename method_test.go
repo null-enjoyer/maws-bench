@@ -1,0 +1,72 @@
+package main
+
+import (
+	"flag"
+	"testing"
+
+	"github.com/null-enjoyer/maws-bench/internal/result"
+	"github.com/null-enjoyer/maws-bench/internal/srv"
+	"go.yaml.in/yaml/v3"
+)
+
+func TestMethodPresetAndEngineChildFlags(t *testing.T) {
+	var preset Preset
+	err := yaml.Unmarshal([]byte("engine-admission: direct\nengine-acceptors: 2\nengine-workers: auto\nengine-spin: disabled\necho-client: small-buffered"), &preset)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := resolveMethod(methodSpec{Admission: "native", Acceptors: "1", Workers: "3"}, preset.Method)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := result.EngineMethod{Admission: "native", Acceptors: 1, Workers: 3, Spin: "disabled"}
+	if m.engine != want || m.echo != result.EchoSmallBuffered {
+		t.Fatalf("resolved %+v", m)
+	}
+	var child methodSpec
+	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
+	child.engineFlags(fs)
+	if err := fs.Parse(engineArgs(&m.engine)); err != nil {
+		t.Fatal(err)
+	}
+	got, err := resolveMethod(child, methodSpec{})
+	if err != nil || got.engine != want {
+		t.Fatalf("serve resolved %+v, %v", got, err)
+	}
+}
+
+func TestMethodDefaultsAndInvalidSelectors(t *testing.T) {
+	m, err := resolveMethod(methodSpec{}, methodSpec{})
+	if err != nil || m.echo != result.EchoBaseline || m.engine != (result.EngineMethod{Admission: "http", Spin: "default"}) {
+		t.Fatalf("defaults %+v, %v", m, err)
+	}
+	for _, invalid := range []methodSpec{{Acceptors: "0"}, {Acceptors: "-1"}, {Workers: "0"}, {Workers: "cpu"}, {Admission: "tcp"}, {Spin: "0"}, {Echo: "reuse"}} {
+		if _, err := resolveMethod(invalid, methodSpec{}); err == nil {
+			t.Errorf("accepted %+v", invalid)
+		}
+	}
+}
+
+func TestSmallBufferedSelectionAcrossProviders(t *testing.T) {
+	m, err := resolveMethod(methodSpec{Echo: "small-buffered"}, methodSpec{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, lib := range srv.Keys() {
+		for _, tc := range []struct {
+			size             int
+			compressed, fast bool
+		}{{0, false, false}, {1, false, true}, {1024, false, true}, {1025, false, false}, {1024, true, false}} {
+			c := result.Cell{Lib: lib, Workload: "echo", Size: tc.size, Compress: tc.compressed}
+			if err := m.apply(&c, "gorilla"); err != nil {
+				t.Fatal(err)
+			}
+			if (c.Engine != nil) != result.EngineProvider(lib) || (c.EchoClient == result.EchoSmallBuffered) != tc.fast || c.EchoLoadLibrary != "gorilla" {
+				t.Fatalf("wrong effective method: %+v", c)
+			}
+			if err := m.apply(&c, "maws"); (err != nil) != tc.fast {
+				t.Fatalf("maws load library: %+v %v", c, err)
+			}
+		}
+	}
+}

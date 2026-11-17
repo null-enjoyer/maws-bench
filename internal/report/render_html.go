@@ -527,7 +527,7 @@ func chartFor(wv WorkloadView, tbl MetricTable, grp string, libGroups map[string
 // count), the other axis collapsed to a median in the client. ok=false when the group's
 // headline table has nothing to sweep. relative builds the baseline-multiple notation
 func summaryChartFor(wv WorkloadView, grp string, libGroups, libColors map[string]string, relative bool) (vlSpec, string, bool) {
-	if len(wv.Tables) == 0 || wv.MixedIdleTCPKeepAlive {
+	if len(wv.Tables) == 0 || wv.MixedIdleTCPKeepAlive || wv.MixedMethods {
 		return vlSpec{}, "", false
 	}
 	tbl := wv.Tables[0] // headline

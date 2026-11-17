@@ -4,7 +4,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
+
+	"github.com/null-enjoyer/maws-bench/internal/result"
 )
 
 // throughputMetrics are the metrics checked for regression (higher is better)
@@ -24,6 +27,11 @@ func Regress(baselinePath, summaryPath string, throughputDropPct float64) (regre
 
 	baseByKey := make(map[string]CellSummary, len(base))
 	for _, c := range base {
+		// Some historical prototype binaries ran both ordinary HTTP and direct
+		// admission without recording either choice, even in the run manifest.
+		if result.EngineProvider(c.Cell.Lib) && engineMethod(c.Cell) == "" {
+			continue
+		}
 		baseByKey[cellKey(c.Cell)] = c
 	}
 
@@ -97,7 +105,9 @@ func loadSummaries(path string) ([]CellSummary, error) {
 		return nil, err
 	}
 	// Canonicalize missing latency pacing to spread so cell keys compare 1:1
+	history := readArchivedMethods(filepath.Dir(path))
 	for i := range out {
+		history.recover(&out[i].Cell, out[i].Asymmetry)
 		if out[i].Cell.Workload == "latency" && out[i].Cell.Pacing == "" {
 			out[i].Cell.Pacing = "spread"
 		}

@@ -56,6 +56,10 @@ func Build(dir string, opts Options) error {
 	if err != nil {
 		return err
 	}
+	history := readArchivedMethods(dir)
+	for i := range raw {
+		history.recover(&raw[i].Cell, raw[i].Asymmetry)
+	}
 	summaries := aggregate(raw)
 
 	env, haveEnv := readEnvFile(filepath.Join(dir, "env.json"))
@@ -222,7 +226,7 @@ func writeSummaryCSV(path string, summaries []CellSummary) error {
 	defer w.Flush()
 
 	header := []string{
-		"lib", "workload", "payload", "size", "conns", "rate", "compress", "pacing", "compression_settings", "latency_method", "idle_tcp_keepalive",
+		"lib", "workload", "payload", "size", "conns", "rate", "compress", "pacing", "compression_settings", "latency_method", "idle_tcp_keepalive", "engine_method", "echo_method",
 		"status", "reps", "n_skip", "n_fail", "n_client_bound", "n_server_saturated",
 		"metric", "n", "dropped", "median", "mean", "stddev",
 		"min", "max", "iqr", "ci_lo", "ci_hi", "cv", "noisy",
@@ -234,7 +238,7 @@ func writeSummaryCSV(path string, summaries []CellSummary) error {
 		base := []string{
 			s.Cell.Lib, s.Cell.Workload, s.Cell.Payload, itoa(s.Cell.Size),
 			itoa(s.Cell.Conns), itoa(s.Cell.Rate), strconv.FormatBool(s.Cell.Compress), s.Cell.Pacing, compressionKey(s.Cell), strings.TrimPrefix(latencyMethodKey(s.Cell), "|"),
-			s.Cell.IdleTCPKeepAlive,
+			s.Cell.IdleTCPKeepAlive, engineMethod(s.Cell), echoMethod(s.Cell),
 			s.Status, itoa(s.Reps), itoa(s.NSkip), itoa(s.NFail), itoa(s.NClientBound), itoa(s.NServerSat),
 		}
 		if len(s.Metrics) == 0 {
@@ -463,10 +467,32 @@ func buildRows(subs []CellSummary) (rows []rowEntry, varying map[string]bool) {
 		}
 		profiles[libKey] = profile
 	}
+	// An Engine-only option does not change another provider's method. Keep the
+	// ordinary side-by-side row while Engine adapters share one policy at that
+	// workload coordinate.
+	engines := map[string]string{}
+	engineModes := map[string]bool{}
+	ambiguousEngine := map[string]bool{}
+	for _, s := range subs {
+		if !result.EngineProvider(s.Cell.Lib) {
+			continue
+		}
+		rk := rowKey(s.Cell)
+		method := engineMethod(s.Cell)
+		engineModes[method] = true
+		if previous, ok := engines[rk]; ok && method != previous {
+			ambiguousEngine[rk] = true
+		}
+		engines[rk] = method
+	}
 	idx := map[string]int{}
 	for _, s := range subs {
-		rk := rowKey(s.Cell)
-		if ambiguous[rk] {
+		base := rowKey(s.Cell)
+		rk := base
+		if ambiguousEngine[base] {
+			rk += engineAxis(s.Cell)
+		}
+		if ambiguous[base] {
 			rk += "|" + compressionKey(s.Cell)
 		}
 		pos, ok := idx[rk]
@@ -476,6 +502,9 @@ func buildRows(subs []CellSummary) (rows []rowEntry, varying map[string]bool) {
 			idx[rk] = pos
 		}
 		rows[pos].byLib[s.Cell.Lib] = s
+		if len(engineModes) > 1 && result.EngineProvider(s.Cell.Lib) {
+			rows[pos].cell = s.Cell
+		}
 	}
 	sort.SliceStable(rows, func(i, j int) bool {
 		a, c := rows[i].cell, rows[j].cell
@@ -497,10 +526,10 @@ func buildRows(subs []CellSummary) (rows []rowEntry, varying map[string]bool) {
 		if a.IdleTCPKeepAlive != c.IdleTCPKeepAlive {
 			return a.IdleTCPKeepAlive < c.IdleTCPKeepAlive
 		}
-		return compressionKey(a) < compressionKey(c)
+		return rowKey(a)+engineAxis(a)+compressionKey(a) < rowKey(c)+engineAxis(c)+compressionKey(c)
 	})
 
-	varying = map[string]bool{}
+	varying = map[string]bool{"engine_method": len(engineModes) > 1}
 	if len(ambiguous) > 0 {
 		varying["compression_exact"] = true
 	}
@@ -511,6 +540,7 @@ func buildRows(subs []CellSummary) (rows []rowEntry, varying map[string]bool) {
 	pinned := map[bool]bool{}
 	methods := map[string]bool{}
 	idlePolicies := map[string]bool{}
+	echoMethods := map[string]bool{}
 	for _, r := range rows {
 		payload[r.cell.Payload] = true
 		size[r.cell.Size] = true
@@ -525,6 +555,7 @@ func buildRows(subs []CellSummary) (rows []rowEntry, varying map[string]bool) {
 		pinned[r.cell.Pinned] = true
 		methods[latencyMethodKey(r.cell)] = true
 		idlePolicies[idleTransportKey(r.cell)] = true
+		echoMethods[echoMethod(r.cell)] = true
 	}
 	if len(payload) > 1 {
 		varying["payload"] = true
@@ -553,6 +584,7 @@ func buildRows(subs []CellSummary) (rows []rowEntry, varying map[string]bool) {
 	if len(methods) > 1 {
 		varying["latency_method"] = true
 	}
+	varying["echo_method"] = len(echoMethods) > 1
 	if len(idlePolicies) > 1 {
 		varying["idle_tcp_keepalive"] = true
 	}
@@ -564,7 +596,7 @@ func buildRows(subs []CellSummary) (rows []rowEntry, varying map[string]bool) {
 
 // rowKey identifies a row by every parameter except the library
 func rowKey(c result.Cell) string {
-	return fmt.Sprintf("%s|%d|%d|%d|%t|%s|%t|%s", c.Payload, c.Size, c.Conns, c.Rate, c.Compress, c.Pacing, c.Pinned, compressionCohort(c)) + latencyMethodKey(c) + idleTransportKey(c)
+	return fmt.Sprintf("%s|%d|%d|%d|%t|%s|%t|%s", c.Payload, c.Size, c.Conns, c.Rate, c.Compress, c.Pacing, c.Pinned, compressionCohort(c)) + latencyMethodKey(c) + idleTransportKey(c) + echoAxis(c)
 }
 
 // fixedParamsCaption describes the parameters held constant across all rows, for
@@ -575,6 +607,9 @@ func fixedParamsCaption(rows []rowEntry, varying map[string]bool) string {
 	}
 	c := rows[0].cell
 	var parts []string
+	if m := echoMethod(c); m != "" && !varying["echo_method"] {
+		parts = append(parts, m)
+	}
 	if c.LatencyMethod != nil && !varying["latency_method"] {
 		parts = append(parts, latencyMethodLabel(c))
 	}
@@ -607,6 +642,22 @@ func fixedParamsCaption(rows []rowEntry, varying map[string]bool) string {
 // falling back to payload/size when nothing varies
 func rowLabel(c result.Cell, varying map[string]bool) string {
 	var parts []string
+	if varying["echo_method"] {
+		m := echoMethod(c)
+		if m == "" {
+			m = "echo method unspecified"
+		}
+		parts = append(parts, m)
+	}
+	if varying["engine_method"] {
+		m := engineMethod(c)
+		if result.EngineProvider(c.Lib) && m == "" {
+			m = "Engine method unspecified"
+		}
+		if m != "" {
+			parts = append(parts, m)
+		}
+	}
 	if varying["payload"] {
 		parts = append(parts, c.Payload)
 	}

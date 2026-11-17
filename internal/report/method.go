@@ -1,0 +1,116 @@
+package report
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"github.com/null-enjoyer/maws-bench/internal/result"
+)
+
+func engineMethod(c result.Cell) string {
+	if c.Engine == nil {
+		return c.LegacyMethod
+	}
+	e := c.Engine
+	acceptors := "1-listener"
+	if e.Acceptors > 0 {
+		acceptors = fmt.Sprintf("%d-reuseport", e.Acceptors)
+	}
+	workers := "auto"
+	if e.Workers > 0 {
+		workers = itoa(e.Workers)
+	}
+	return fmt.Sprintf("%s,%s,%s-workers,%s-spin", e.Admission, acceptors, workers, e.Spin)
+}
+
+func echoMethod(c result.Cell) string {
+	if c.EchoClient == "" && c.EchoLoadLibrary == "" {
+		return ""
+	}
+	if c.EchoClient == "" {
+		return c.EchoLoadLibrary + ":unspecified"
+	}
+	if c.EchoLoadLibrary == "" {
+		return "unspecified:" + c.EchoClient
+	}
+	return c.EchoLoadLibrary + ":" + c.EchoClient
+}
+
+// Empty historical fields retain the old key. Fresh cells always record the
+// effective policy, including defaults, so an unspecified method stays distinct.
+func methodAxis(name, value string) string {
+	if value == "" {
+		return ""
+	}
+	return "/" + name + "=" + url.QueryEscape(value)
+}
+
+func echoAxis(c result.Cell) string {
+	return methodAxis("echo", echoMethod(c))
+}
+
+func engineAxis(c result.Cell) string {
+	return methodAxis("engine", engineMethod(c))
+}
+
+// Prototype runs put method selectors in the manifest or echo asymmetries.
+// Old private Engine experiments could omit both, even when using direct Serve.
+type archivedMethods struct {
+	Settings   map[string]string `json:"run_settings"`
+	LoadClient string            `json:"load_client"`
+}
+
+func readArchivedMethods(dir string) archivedMethods {
+	var m archivedMethods
+	if data, err := os.ReadFile(filepath.Join(dir, "run.json")); err == nil {
+		_ = json.Unmarshal(data, &m)
+	}
+	if len(m.Settings) == 0 {
+		if env, ok := readEnvFile(filepath.Join(dir, "env.json")); ok {
+			m.Settings = env.RunSettings
+		}
+	}
+	return m
+}
+
+func (m archivedMethods) recover(c *result.Cell, asymmetry []string) {
+	if result.EngineProvider(c.Lib) && c.Engine == nil && c.LegacyMethod == "" {
+		var engine []string
+		for _, name := range []string{"ADMISSION", "ACCEPTORS", "WORKERS", "SPIN"} {
+			if value := m.Settings["MAWS_DIAG_"+name]; value != "" {
+				engine = append(engine, strings.ToLower(name)+"="+value)
+			}
+		}
+		if len(engine) > 0 {
+			c.LegacyMethod = "prototype," + strings.Join(engine, ",")
+		}
+	}
+	if c.Workload != "echo" || c.EchoClient != "" {
+		return
+	}
+	if c.EchoLoadLibrary == "" {
+		c.EchoLoadLibrary = m.LoadClient
+	}
+	var flags []string
+	for name, value := range m.Settings {
+		if flag, ok := strings.CutPrefix(name, "MAWS_DIAG_ECHO_"); ok && value != "" && value != "0" {
+			flags = append(flags, strings.ToLower(flag)+"="+value)
+		}
+	}
+	if len(flags) == 0 {
+		for _, tag := range asymmetry {
+			if detail, ok := strings.CutPrefix(tag, "diagnostic: "); ok {
+				flags = append(flags, detail)
+			}
+		}
+	}
+	if len(flags) > 0 {
+		sort.Strings(flags)
+		c.EchoClient = "prototype," + strings.Join(flags, ",")
+	}
+}

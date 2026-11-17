@@ -35,6 +35,7 @@ func (a Archetype) String() string {
 
 // Params is the per-run configuration handed to a Driver
 type Params struct {
+	EchoClient   string        // echo loop selected by --echo-client
 	Payload      payload.Kind  // payload content kind
 	Size         int           // payload size in bytes
 	Conns        int           // concurrent connections (meaning is driver-specific)

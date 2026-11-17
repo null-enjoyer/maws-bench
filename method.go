@@ -1,0 +1,120 @@
+package main
+
+import (
+	"cmp"
+	"flag"
+	"fmt"
+	"strconv"
+
+	"github.com/null-enjoyer/maws-bench/internal/result"
+)
+
+// methodSpec is the operator spelling shared by flags and preset YAML.
+type methodSpec struct {
+	Admission string `yaml:"engine-admission,omitempty"`
+	Acceptors string `yaml:"engine-acceptors,omitempty"`
+	Workers   string `yaml:"engine-workers,omitempty"`
+	Spin      string `yaml:"engine-spin,omitempty"`
+	Echo      string `yaml:"echo-client,omitempty"`
+}
+
+func (s *methodSpec) engineFlags(fs *flag.FlagSet) {
+	fs.StringVar(&s.Admission, "engine-admission", "", "Engine admission: http (default), direct, or native (Linux TCP)")
+	fs.StringVar(&s.Acceptors, "engine-acceptors", "", "Engine listeners: default (one ordinary listener) or positive count with SO_REUSEPORT")
+	fs.StringVar(&s.Workers, "engine-workers", "", "Engine worker count: auto (server runtime.NumCPU) or positive count")
+	fs.StringVar(&s.Spin, "engine-spin", "", "Engine poll spinning: default or disabled")
+}
+
+func (s *methodSpec) echoFlag(fs *flag.FlagSet) {
+	fs.StringVar(&s.Echo, "echo-client", "", "echo method: baseline (default) or small-buffered for raw Gorilla messages up to 1 KiB")
+}
+
+type benchmarkMethod struct {
+	engine result.EngineMethod
+	echo   string
+}
+
+func resolveMethod(flags, preset methodSpec) (benchmarkMethod, error) {
+	var m benchmarkMethod
+	m.engine.Admission = cmp.Or(flags.Admission, preset.Admission, "http")
+	if !m.engine.ValidAdmission() {
+		return m, fmt.Errorf("--engine-admission %q invalid (want http, direct, or native)", m.engine.Admission)
+	}
+	m.engine.Spin = cmp.Or(flags.Spin, preset.Spin, "default")
+	if m.engine.Spin != "default" && m.engine.Spin != "disabled" {
+		return m, fmt.Errorf("--engine-spin %q invalid (want default or disabled)", m.engine.Spin)
+	}
+	var err error
+	if m.engine.Acceptors, err = methodCount("engine-acceptors", firstNonEmpty(flags.Acceptors, preset.Acceptors), "default"); err != nil {
+		return m, err
+	}
+	if m.engine.Workers, err = methodCount("engine-workers", firstNonEmpty(flags.Workers, preset.Workers), "auto"); err != nil {
+		return m, err
+	}
+	m.echo = cmp.Or(flags.Echo, preset.Echo, result.EchoBaseline)
+	if m.echo != result.EchoBaseline && m.echo != result.EchoSmallBuffered {
+		return m, fmt.Errorf("--echo-client %q invalid (want baseline or small-buffered)", m.echo)
+	}
+	return m, nil
+}
+
+func methodCount(flagName, value, defaultValue string) (int, error) {
+	if value == "" || value == defaultValue {
+		return 0, nil
+	}
+	n, err := strconv.Atoi(value)
+	if err != nil || n <= 0 {
+		return 0, fmt.Errorf("--%s %q invalid (want %s or a positive count)", flagName, value, defaultValue)
+	}
+	return n, nil
+}
+
+func countSetting(n int, defaultValue string) string {
+	if n == 0 {
+		return defaultValue
+	}
+	return strconv.Itoa(n)
+}
+
+func (m benchmarkMethod) settings() map[string]string {
+	return map[string]string{
+		"engine-admission": m.engine.Admission,
+		"engine-acceptors": countSetting(m.engine.Acceptors, "default"),
+		"engine-workers":   countSetting(m.engine.Workers, "auto"),
+		"engine-spin":      m.engine.Spin,
+		"echo-client":      m.echo,
+	}
+}
+
+func (m benchmarkMethod) apply(c *result.Cell, loadClient string) error {
+	if result.EngineProvider(c.Lib) {
+		c.Engine = &m.engine
+	}
+	return m.applyEcho(c, loadClient)
+}
+
+func (m benchmarkMethod) applyEcho(c *result.Cell, loadClient string) error {
+	if c.Workload == "echo" {
+		c.EchoClient = result.EffectiveEchoClient(m.echo, c.Size, c.Compress)
+		c.EchoLoadLibrary = loadClient
+		if c.EchoClient == result.EchoSmallBuffered && loadClient != "gorilla" {
+			return fmt.Errorf("--echo-client small-buffered requires --load-client gorilla")
+		}
+	}
+	return nil
+}
+
+func engineArgs(e *result.EngineMethod) []string {
+	if e == nil {
+		return nil
+	}
+	return []string{"--engine-admission", e.Admission, "--engine-acceptors", countSetting(e.Acceptors, "default"),
+		"--engine-workers", countSetting(e.Workers, "auto"), "--engine-spin", e.Spin}
+}
+
+func validateLoadClient(name string) error {
+	if name != "gorilla" && name != "maws" {
+		return fmt.Errorf("--load-client %q invalid (want gorilla or maws)", name)
+	}
+	return nil
+}

@@ -388,6 +388,7 @@ func runBroadcast(subs []loadConn, pub loadConn, negExt string, ctrl *control.Cl
 	// Throughput counts arrivals inside the measured window. Ops retains the full cohort for delivery checks and allocation attribution.
 	inWindow := deliveredInWindow.Load()
 	res = result.Result{
+		ServerRuntime: &s1.Runtime,
 		Status:        result.OK,
 		Ops:           deliveries,
 		DurationNs:    p.Duration.Nanoseconds(),

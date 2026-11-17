@@ -1,0 +1,103 @@
+package report
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/null-enjoyer/maws-bench/internal/result"
+	"github.com/null-enjoyer/maws-bench/internal/stat"
+)
+
+func TestEngineMethodKeepsPeersAndSeparatesVariants(t *testing.T) {
+	first := result.Cell{Lib: "maws-engine", Workload: "churn", Engine: &result.EngineMethod{Admission: "http", Spin: "default"}}
+	second := first
+	second.Engine = &result.EngineMethod{Admission: "direct", Spin: "disabled", Acceptors: 2}
+	fib := result.Cell{Lib: "fib", Workload: "churn"}
+	legacy := result.Cell{Lib: "maws-engine", Workload: "churn"}
+	rows, _ := buildRows([]CellSummary{{Cell: second}, {Cell: fib}})
+	if len(rows) != 1 || len(rows[0].byLib) != 2 {
+		t.Fatalf("lost peer: %+v", rows)
+	}
+	summaries := aggregate([]result.Result{{Cell: first}, {Cell: second}, {Cell: legacy}})
+	rows, varying := buildRows(summaries)
+	if len(summaries) != 3 || len(rows) != 3 {
+		t.Fatalf("collapsed Engine variants: %d summaries, %d rows", len(summaries), len(rows))
+	}
+	labels := map[string]bool{}
+	for _, row := range rows {
+		label := rowLabel(row.cell, varying)
+		if labels[label] {
+			t.Fatalf("indistinguishable labels: %s", label)
+		}
+		labels[label] = true
+	}
+}
+
+func TestEchoMethodIdentityAndHistoricalControls(t *testing.T) {
+	first := result.Cell{Lib: "fib", Workload: "echo", EchoLoadLibrary: "gorilla", EchoClient: "baseline"}
+	second := first
+	second.EchoClient = "small-buffered"
+	third := first
+	third.EchoLoadLibrary = "maws"
+	old := result.Cell{Lib: "fib", Workload: "echo"}
+	archive := archivedMethods{LoadClient: "gorilla"}
+	archive.recover(&old, []string{"diagnostic: sequential small raw echo client"})
+	if !strings.Contains(echoMethod(old), "prototype") {
+		t.Fatal(echoMethod(old))
+	}
+	summaries := aggregate([]result.Result{{Cell: first}, {Cell: second}, {Cell: third}, {Cell: old}})
+	rows, _ := buildRows(summaries)
+	if len(rows) != 4 || len(summaries) != 4 {
+		t.Fatalf("collapsed echo methods: %d rows, %d summaries", len(rows), len(summaries))
+	}
+	unknown := result.Cell{Lib: "maws-engine", Workload: "churn"}
+	archive.recover(&unknown, nil)
+	if engineMethod(unknown) != "" {
+		t.Fatalf("inferred an unrecorded Engine default: %+v", unknown)
+	}
+	archive.Settings = map[string]string{"MAWS_DIAG_ACCEPTORS": "4", "MAWS_DIAG_ADMISSION": "direct"}
+	archive.recover(&unknown, nil)
+	if !strings.Contains(engineMethod(unknown), "acceptors=4") {
+		t.Fatalf("lost archived settings: %+v", unknown)
+	}
+}
+
+func TestUnknownEngineMethodsCannotRegressAcrossArchives(t *testing.T) {
+	archive := func(rate float64) string {
+		dir := t.TempDir()
+		err := os.WriteFile(filepath.Join(dir, "run.json"), []byte(`{"load_client":"gorilla"}`), 0600)
+		if err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(dir, "summary.json")
+		err = writeSummaryJSON(path, []CellSummary{{Cell: result.Cell{Lib: "maws-engine", Workload: "churn"}, Metrics: map[string]stat.Summary{"msgs_per_sec": {Median: rate, CILo: rate, CIHi: rate}}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	regressed, msg, err := Regress(archive(220784), archive(145084), 5)
+	if err != nil || regressed || !strings.Contains(msg, "no comparable cells") {
+		t.Fatalf("unidentified methods compared: %v %q %v", regressed, msg, err)
+	}
+}
+
+func TestMixedMethodOverviewCannotPoolCurves(t *testing.T) {
+	a := result.Cell{Lib: "maws-engine", Workload: "echo", Size: 64, Engine: &result.EngineMethod{Admission: "http", Spin: "default"}, EchoClient: "baseline", EchoLoadLibrary: "gorilla"}
+	b := a
+	b.Size = 128
+	b.Engine = &result.EngineMethod{Admission: "direct", Spin: "disabled", Acceptors: 2}
+	ss := []CellSummary{{Cell: a}, {Cell: b}}
+	wv := projectWorkload("echo", ss)
+	if !wv.MixedMethods {
+		t.Fatal("different Engine methods would share the overview curve")
+	}
+	notes := strings.Join(projectFootnotes(ss).Asymmetries, " ")
+	for _, want := range []string{"http", "direct", "gorilla:baseline"} {
+		if !strings.Contains(notes, want) {
+			t.Errorf("%s missing from %q", want, notes)
+		}
+	}
+}
