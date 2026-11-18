@@ -37,6 +37,12 @@ func checkAccounting(r result.Result) result.Result {
 				r.Reason = fmt.Sprintf("broadcast backlog exceeds drain budget: deliveries during drain=%d subscribers=%d drain=%s effective publish rate=%d/s", a.DeliveredDuringDrain, r.Conns, time.Duration(a.DrainDurationNs), a.EffectiveRate)
 			}
 		}
+	case "churn":
+		if a := r.Churn; a != nil && a.Version > 0 {
+			if a.Attempts != r.Ops+r.Fails+a.Canceled || r.Ops != a.CompletedInWindow+a.CompletedDuringDrain || r.Fails != a.DialFailures+a.WriteFailures+a.ReadFailures+a.EchoFailures || a.Canceled != 0 {
+				reason = "invalid or canceled churn admission accounting"
+			}
+		}
 	case "latency":
 		if a := r.Latency; a != nil {
 			if a.DialFailures > 0 || a.ReadFailures > 0 || a.WriteFailures > 0 {
@@ -219,13 +225,20 @@ func broadcastAccountingNote(runs []result.Result) string {
 }
 
 func churnAccountingNotes(runs []result.Result) []string {
-	var completed, failures, slow, dial, write, read, echo, unclassified, recordedAttempts int64
+	var completed, failures, slow, dial, write, read, echo, unclassified, recordedAttempts, canceled, inWindow, drain int64
+	observedSplit := 0
 	for _, r := range runs {
 		completed += r.Ops
 		failures += r.Fails
 		slow += r.SlowHandshakes
 		if a := r.Churn; a != nil {
-			recordedAttempts += max(a.Attempts, r.Ops+r.Fails)
+			recordedAttempts += max(a.Attempts, r.Ops+r.Fails+a.Canceled)
+			canceled += a.Canceled
+			if a.Version > 0 {
+				observedSplit++
+				inWindow += a.CompletedInWindow
+				drain += a.CompletedDuringDrain
+			}
 			dial += a.DialFailures
 			write += a.WriteFailures
 			read += a.ReadFailures
@@ -235,7 +248,7 @@ func churnAccountingNotes(runs []result.Result) []string {
 			unclassified += r.Fails
 		}
 	}
-	attempts := completed + failures
+	attempts := completed + failures + canceled
 	if attempts == 0 {
 		if recordedAttempts > 0 {
 			return []string{fmt.Sprintf("recorded attempts=%d, unfinished cycles=%d, completed cycles=0, workload failures=0", recordedAttempts, recordedAttempts)}
@@ -244,6 +257,9 @@ func churnAccountingNotes(runs []result.Result) []string {
 	}
 	notes := []string{fmt.Sprintf("completed cycles=%d, failures=%d/%d attempts (%.4f%%), failure stages dial=%d write=%d read=%d echo=%d unclassified=%d, successful cycles >=500ms=%d",
 		completed, failures, attempts, 100*float64(failures)/float64(attempts), dial, write, read, echo, unclassified, slow)}
+	if observedSplit > 0 {
+		notes = append(notes, fmt.Sprintf("%d reps with completion boundaries: in window=%d, during drain=%d, canceled=%d", observedSplit, inWindow, drain, canceled))
+	}
 	if recordedAttempts > attempts {
 		notes = append(notes, fmt.Sprintf("recorded attempts=%d, unfinished cycles=%d", recordedAttempts, recordedAttempts-attempts))
 	}

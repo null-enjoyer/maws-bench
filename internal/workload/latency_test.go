@@ -167,7 +167,7 @@ func TestLatencyClosedPeerKeepsReadEvidence(t *testing.T) {
 			var phases []Phase
 			res, err := (latencyDriver{}).Run("ws"+strings.TrimPrefix(peer.URL, "http"), testCtrlClient(t), Params{
 				Conns: 1, Size: 16, Rate: 200, Duration: 40 * time.Millisecond,
-				ObservePhase: func(phase Phase) { phases = append(phases, phase) },
+				ObservePhase: func(phase Phase) error { phases = append(phases, phase); return nil },
 			})
 			if err != nil || res.Status != result.Fail || res.Latency == nil || res.Latency.ReadFailures != 1 {
 				t.Fatalf("closed peer result=%+v err=%v", res, err)

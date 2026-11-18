@@ -177,10 +177,11 @@ func TestLatencySlowDialGetsFullWarmup(t *testing.T) {
 	var measuredAt time.Time
 	res, err := (latencyDriver{}).Run("ws"+strings.TrimPrefix(peer.URL, "http"), testCtrlClient(t), Params{
 		Conns: 1, Size: 64, Rate: 100, Warmup: 80 * time.Millisecond, Duration: 50 * time.Millisecond,
-		ObservePhase: func(p Phase) {
+		ObservePhase: func(p Phase) error {
 			if p == PhaseMeasureStart {
 				measuredAt = time.Now()
 			}
+			return nil
 		},
 	})
 	if err != nil || res.Status != result.OK || res.Latency.Planned != 5 || measuredAt.UnixNano()-upgradedAt.Load() < int64(80*time.Millisecond) {

@@ -69,7 +69,7 @@ func (echoDriver) Run(wsURL string, ctrl *control.Client, p Params) (result.Resu
 	p.observePhase(PhaseMeasureStart)
 	inStart := inbound.Load()
 	t0 := time.Now()
-	ops, total, loopErr := echoLoop(conns, payload, p.Duration, p.ObservePhase, worker)
+	ops, total, loopErr := echoLoop(conns, payload, p.Duration, func(phase Phase) { _ = p.observePhase(phase) }, worker)
 	dur := echoWindow(time.Since(t0), p.Duration)
 	inWire := inbound.Load() - inStart
 	s1, err := ctrl.Snapshot(false)

@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -31,6 +32,9 @@ var loadClientFlag = "gorilla"
 // child against its printed addresses, and decodes the load's JSON result
 func runCell(self string, c result.Cell, p workload.Params, rep int, diagnostics *runDiagnostics) (res result.Result, runErr error) {
 	c.Pinned = pinnedFor(c)
+	if c.Workload == "churn" {
+		c.ChurnMethod = workload.ChurnMethod(p, loadClientFlag)
+	}
 	if c.Workload == "idle" {
 		c.IdleTCPKeepAlive = result.IdleTCPKeepAliveDisabled
 	}
@@ -128,6 +132,9 @@ func runCell(self string, c result.Cell, p workload.Params, rep int, diagnostics
 		"--duration", p.Duration.String(), "--warmup", p.Warmup.String(),
 		"--target-conns", itoa(p.TargetConns), "--rep", itoa(rep),
 		"--load-client", loadClientFlag}
+	if c.ChurnMethod != nil {
+		loadArgs = append(loadArgs, "--churn-timing", c.ChurnMethod.Timing)
+	}
 	if c.EchoClient != "" {
 		loadArgs = append(loadArgs, "--echo-client", c.EchoClient)
 	}
@@ -155,8 +162,8 @@ func runCell(self string, c result.Cell, p workload.Params, rep int, diagnostics
 		observations.event("process_start_error", "load", err.Error())
 		return result.Result{}, fmt.Errorf("load %s/%s start: %w", c.Lib, c.Workload, err)
 	}
-	phasePipe.started()
 	observations.track("load", lcmd.Process.Pid)
+	phasePipe.started()
 	// Watchdog: the load child sets no socket deadlines, so a stalled server would
 	// hang the whole serial run; the budget dwarfs any legitimate cell
 	budget := p.Warmup + p.Duration + 150*time.Second
@@ -209,6 +216,9 @@ func runCell(self string, c result.Cell, p workload.Params, rep int, diagnostics
 	if c.EchoClient != "" && (res.EchoClient != c.EchoClient || res.EchoLoadLibrary != c.EchoLoadLibrary) {
 		return result.Result{}, fmt.Errorf("load reported echo method %s/%s, planned %s/%s",
 			res.EchoLoadLibrary, res.EchoClient, c.EchoLoadLibrary, c.EchoClient)
+	}
+	if c.ChurnMethod != nil && !reflect.DeepEqual(c.ChurnMethod, res.ChurnMethod) {
+		return result.Result{}, fmt.Errorf("load reported churn method %+v, planned %+v", res.ChurnMethod, c.ChurnMethod)
 	}
 	// Stamp the effective (pinned-stamped) cell for the manual `bench cell` path;
 	// `bench run` overwrites Cell with its own plan cell
@@ -378,6 +388,7 @@ func cmdCell(args []string) error {
 	var methodFlags methodSpec
 	methodFlags.engineFlags(fs)
 	methodFlags.echoFlag(fs)
+	methodFlags.churnFlag(fs)
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -408,7 +419,7 @@ func cmdCell(args []string) error {
 	if err := method.apply(&c, *loadCl); err != nil {
 		return err
 	}
-	p := workload.Params{Payload: payload.Kind(*pl), Size: *size, Conns: *conns,
+	p := workload.Params{ChurnTiming: method.churn, Payload: payload.Kind(*pl), Size: *size, Conns: *conns,
 		Rate: *rate, Compress: *compress, Duration: *dur, Warmup: *warmup,
 		TargetConns: *targetConns, Pacing: pace}
 	diagnostics := openRunDiagnostics(*diagnosticsPath, *diagnosticsPath != "")

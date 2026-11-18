@@ -36,6 +36,7 @@ type runtimeIssue struct {
 }
 
 type churnCycleTotals struct {
+	Canceled                            int64 `json:"canceled"`
 	Succeeded                           int64 `json:"succeeded"`
 	Failed                              int64 `json:"failed"`
 	AttemptsLowerBound                  int64 `json:"attempts_lower_bound"`
@@ -126,6 +127,9 @@ func (h *runHealth) recordChurn(r result.Result) {
 		h.churnGroups[r.Lib] = group
 	}
 	finished := r.Ops + r.Fails
+	if r.Churn != nil {
+		finished += r.Churn.Canceled
+	}
 	attempts := finished
 	if r.Churn != nil {
 		attempts = max(r.Churn.Attempts, finished)
@@ -133,6 +137,9 @@ func (h *runHealth) recordChurn(r result.Result) {
 	for _, counts := range []*churnCycleTotals{h.ChurnCycles, &group.Cycles} {
 		counts.Succeeded += r.Ops
 		counts.Failed += r.Fails
+		if r.Churn != nil {
+			counts.Canceled += r.Churn.Canceled
+		}
 		counts.AttemptsLowerBound += attempts
 		if r.Churn == nil {
 			counts.RepetitionsWithoutAttemptAccounting++
@@ -191,6 +198,9 @@ func (h *runHealth) print(w io.Writer) {
 		h.Status, t.Planned, t.Recorded, t.OK, t.Fail, t.ClientBound, t.ServerSaturated, t.Skip, h.Diagnostics.Status)
 	if c := h.ChurnCycles; c != nil {
 		_, _ = fmt.Fprintf(w, " churn_cycles_succeeded=%d churn_cycles_failed=%d churn_cycle_attempts_lower_bound=%d", c.Succeeded, c.Failed, c.AttemptsLowerBound)
+		if c.Canceled > 0 {
+			_, _ = fmt.Fprintf(w, " churn_cycles_canceled=%d", c.Canceled)
+		}
 		if c.ObservedUnfinished > 0 {
 			_, _ = fmt.Fprintf(w, " churn_cycles_unfinished_observed=%d", c.ObservedUnfinished)
 		}

@@ -27,6 +27,9 @@ func Regress(baselinePath, summaryPath string, throughputDropPct float64) (regre
 
 	baseByKey := make(map[string]CellSummary, len(base))
 	for _, c := range base {
+		if c.Cell.Workload == "churn" && !c.Cell.ChurnMethod.Complete() {
+			continue
+		}
 		// Some historical prototype binaries ran both ordinary HTTP and direct
 		// admission without recording either choice, even in the run manifest.
 		if result.EngineProvider(c.Cell.Lib) && engineMethod(c.Cell) == "" {
@@ -87,7 +90,7 @@ func Regress(baselinePath, summaryPath string, throughputDropPct float64) (regre
 		"cell", "metric", "baseline", "new", "drop", "CI (new.hi < base.lo)")
 	for _, f := range found {
 		fmt.Fprintf(&b, "%-44s %-13s %12s %12s %7.1f%%  %s < %s\n",
-			truncate(f.cell, 44), f.metric,
+			f.cell, f.metric,
 			ftoa(f.oldMed, 2), ftoa(f.newMed, 2), f.dropPct,
 			ftoa(f.newHi, 2), ftoa(f.oldLo, 2))
 	}
@@ -108,6 +111,7 @@ func loadSummaries(path string) ([]CellSummary, error) {
 	history := readArchivedMethods(filepath.Dir(path))
 	for i := range out {
 		history.recover(&out[i].Cell, out[i].Asymmetry)
+		history.recoverChurn(&out[i].Cell)
 		if out[i].Cell.Workload == "latency" && out[i].Cell.Pacing == "" {
 			out[i].Cell.Pacing = "spread"
 		}

@@ -61,8 +61,9 @@ func engineAxis(c result.Cell) string {
 // Prototype runs put method selectors in the manifest or echo asymmetries.
 // Old private Engine experiments could omit both, even when using direct Serve.
 type archivedMethods struct {
-	Settings   map[string]string `json:"run_settings"`
-	LoadClient string            `json:"load_client"`
+	Settings   map[string]string   `json:"run_settings"`
+	LoadClient string              `json:"load_client"`
+	Plans      []archivedChurnPlan `json:"plans"`
 }
 
 func readArchivedMethods(dir string) archivedMethods {

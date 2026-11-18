@@ -289,7 +289,7 @@ func TestBroadcastCompleteBacklogIsSaturated(t *testing.T) {
 	}
 	res := runFakeBroadcast(t, sub, pub, Params{
 		Rate: 100, Duration: 40 * time.Millisecond,
-		ObservePhase: func(phase Phase) {
+		ObservePhase: func(phase Phase) error {
 			if phase == PhaseDrain {
 				mu.Lock()
 				for _, msg := range pending {
@@ -297,6 +297,7 @@ func TestBroadcastCompleteBacklogIsSaturated(t *testing.T) {
 				}
 				mu.Unlock()
 			}
+			return nil
 		},
 	})
 	if a := res.Broadcast; res.Status != result.ServerSaturated || a.Published < 2 || res.Ops != a.ExpectedDeliveries || a.DrainStop != "complete" {
@@ -315,10 +316,11 @@ func TestBroadcastMissingScheduledPublishesIsClientBound(t *testing.T) {
 	}
 	res := runFakeBroadcast(t, sub, pub, Params{
 		Rate: 100, Duration: 40 * time.Millisecond,
-		ObservePhase: func(phase Phase) {
+		ObservePhase: func(phase Phase) error {
 			if phase == PhaseDrain {
 				close(release)
 			}
+			return nil
 		},
 	})
 	if a := res.Broadcast; res.Status != result.ClientBound || a.ScheduledPublishes != 4 || a.Published != 1 || res.Ops != a.ExpectedDeliveries || !strings.Contains(res.Reason, "scheduled publishes") {

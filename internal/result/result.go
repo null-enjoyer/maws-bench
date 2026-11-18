@@ -98,6 +98,21 @@ type LatencyAccounting struct {
 
 // ChurnAccounting attributes completed-cycle failures by phase
 type ChurnAccounting struct {
+	// Version 1 splits the same admission cohort into completion outcomes.
+	Version               int    `json:"version,omitempty"`
+	CompletedInWindow     int64  `json:"completed_in_window"`
+	CompletedDuringDrain  int64  `json:"completed_during_drain"`
+	Canceled              int64  `json:"canceled"`
+	AdmissionStartNs      int64  `json:"admission_start_ns,omitempty"`
+	AdmissionEndNs        int64  `json:"admission_end_ns,omitempty"`
+	JoinedAtNs            int64  `json:"joined_at_ns,omitempty"`
+	ResourceStartBeforeNs int64  `json:"resource_start_before_ns,omitempty"`
+	ResourceStartAfterNs  int64  `json:"resource_start_after_ns,omitempty"`
+	ResourceEndBeforeNs   int64  `json:"resource_end_before_ns,omitempty"`
+	ResourceEndAfterNs    int64  `json:"resource_end_after_ns,omitempty"`
+	ResourceInterval      string `json:"resource_interval,omitempty"`
+	ResourceOps           int64  `json:"resource_ops"`
+
 	Attempts      int64         `json:"attempts"`
 	DialFailures  int64         `json:"dial_failures"`
 	WriteFailures int64         `json:"write_failures"`
@@ -151,6 +166,7 @@ const IdleTCPKeepAliveDisabled = "disabled-both-endpoints"
 
 // Cell identifies one benchmark configuration - a single point in the test matrix
 type Cell struct {
+	ChurnMethod      *ChurnMethod        `json:"churn_method,omitempty"`
 	Engine           *EngineMethod       `json:"engine,omitempty"`
 	EchoClient       string              `json:"echo_client,omitempty"` // effective loop after size and compression selection
 	EchoLoadLibrary  string              `json:"echo_load_library,omitempty"`

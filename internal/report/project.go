@@ -385,7 +385,7 @@ func projectWorkload(wl string, subs []CellSummary) WorkloadView {
 	notes := append([]string{}, workloadNotes(wl)...)
 	notes = append(notes, accountingNotes(wl, subs)...)
 	notes = append(notes, compressionNotes(subs)...)
-	mixedMethods := varying["engine_method"] || varying["echo_method"]
+	mixedMethods := varying["engine_method"] || varying["echo_method"] || varying["churn_method"]
 	if mixedMethods {
 		notes = append(notes, "Multiple benchmark methods are present. Compare the individual rows for each method.")
 	}
@@ -1132,7 +1132,7 @@ func projectFootnotes(summaries []CellSummary) FootnotesBlock {
 		if echo != "" {
 			echo = "Echo load method: " + echo + "."
 		}
-		for _, disclosure := range []string{compressionDisclosure(s.Cell), idleTransportDisclosure(s.Cell), engine, echo} {
+		for _, disclosure := range []string{compressionDisclosure(s.Cell), idleTransportDisclosure(s.Cell), engine, echo, churnDisclosure(s.Cell)} {
 			if disclosure != "" && !seen[disclosure] {
 				seen[disclosure] = true
 				asym = append(asym, disclosure)

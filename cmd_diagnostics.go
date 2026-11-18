@@ -426,14 +426,17 @@ func (s *cellDiagnostics) finish(r result.Result, err error) {
 }
 
 type loadPhase struct {
+	Ack   bool      `json:"ack,omitempty"`
 	Phase string    `json:"phase"`
 	At    time.Time `json:"at"`
 }
 
 type loadPhasePipe struct {
-	read  *os.File
-	write *os.File
-	done  chan struct{}
+	ackRead, ackWrite *os.File
+	tracked           chan struct{}
+	read              *os.File
+	write             *os.File
+	done              chan struct{}
 }
 
 func attachLoadPhases(cmd *exec.Cmd, s *cellDiagnostics) (*loadPhasePipe, error) {
@@ -447,6 +450,17 @@ func attachLoadPhases(cmd *exec.Cmd, s *cellDiagnostics) (*loadPhasePipe, error)
 	cmd.ExtraFiles = append(cmd.ExtraFiles, w)
 	cmd.Args = append(cmd.Args, "--phase-fd", fmt.Sprint(3+len(cmd.ExtraFiles)-1))
 	p := &loadPhasePipe{read: r, write: w, done: make(chan struct{})}
+	if s.cell.ChurnMethod != nil && s.cell.ChurnMethod.Timing == result.ChurnReadyWorkers {
+		ar, aw, err := os.Pipe()
+		if err != nil {
+			_ = r.Close()
+			_ = w.Close()
+			return nil, err
+		}
+		p.ackRead, p.ackWrite, p.tracked = ar, aw, make(chan struct{})
+		cmd.ExtraFiles = append(cmd.ExtraFiles, ar)
+		cmd.Args = append(cmd.Args, "--phase-ack-fd", fmt.Sprint(3+len(cmd.ExtraFiles)-1))
+	}
 	go func() {
 		defer close(p.done)
 		scan := bufio.NewScanner(r)
@@ -456,7 +470,13 @@ func attachLoadPhases(cmd *exec.Cmd, s *cellDiagnostics) (*loadPhasePipe, error)
 				s.event("phase_error", "load", err.Error())
 				continue
 			}
+			if p.tracked != nil {
+				<-p.tracked
+			}
 			s.setPhase(phase.Phase, phase.At)
+			if phase.Ack && p.ackWrite != nil {
+				_, _ = p.ackWrite.Write([]byte{1})
+			}
 		}
 		if err := scan.Err(); err != nil {
 			s.event("phase_error", "load", err.Error())
@@ -468,6 +488,10 @@ func attachLoadPhases(cmd *exec.Cmd, s *cellDiagnostics) (*loadPhasePipe, error)
 func (p *loadPhasePipe) started() {
 	if p != nil {
 		_ = p.write.Close()
+		if p.tracked != nil {
+			close(p.tracked)
+			_ = p.ackRead.Close()
+		}
 	}
 }
 
@@ -478,6 +502,10 @@ func (p *loadPhasePipe) close() {
 	_ = p.write.Close()
 	<-p.done
 	_ = p.read.Close()
+	if p.ackWrite != nil {
+		_ = p.ackWrite.Close()
+		_ = p.ackRead.Close()
+	}
 }
 
 func appendReason(before, after string) string {

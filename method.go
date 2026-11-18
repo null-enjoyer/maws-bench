@@ -15,6 +15,7 @@ type methodSpec struct {
 	Acceptors string `yaml:"engine-acceptors,omitempty"`
 	Workers   string `yaml:"engine-workers,omitempty"`
 	Spin      string `yaml:"engine-spin,omitempty"`
+	Churn     string `yaml:"churn-timing,omitempty"`
 	Echo      string `yaml:"echo-client,omitempty"`
 }
 
@@ -29,7 +30,12 @@ func (s *methodSpec) echoFlag(fs *flag.FlagSet) {
 	fs.StringVar(&s.Echo, "echo-client", "", "echo method: baseline (default) or small-buffered for raw Gorilla messages up to 1 KiB")
 }
 
+func (s *methodSpec) churnFlag(fs *flag.FlagSet) {
+	fs.StringVar(&s.Churn, "churn-timing", "", "churn clock: admission-window (default) or ready-workers (prepared workers, resource interval includes drain)")
+}
+
 type benchmarkMethod struct {
+	churn  string
 	engine result.EngineMethod
 	echo   string
 }
@@ -54,6 +60,10 @@ func resolveMethod(flags, preset methodSpec) (benchmarkMethod, error) {
 	m.echo = cmp.Or(flags.Echo, preset.Echo, result.EchoBaseline)
 	if m.echo != result.EchoBaseline && m.echo != result.EchoSmallBuffered {
 		return m, fmt.Errorf("--echo-client %q invalid (want baseline or small-buffered)", m.echo)
+	}
+	m.churn = cmp.Or(flags.Churn, preset.Churn, result.ChurnAdmissionWindow)
+	if m.churn != result.ChurnAdmissionWindow && m.churn != result.ChurnReadyWorkers {
+		return m, fmt.Errorf("--churn-timing %q invalid (want admission-window or ready-workers)", m.churn)
 	}
 	return m, nil
 }
@@ -83,6 +93,7 @@ func (m benchmarkMethod) settings() map[string]string {
 		"engine-workers":   countSetting(m.engine.Workers, "auto"),
 		"engine-spin":      m.engine.Spin,
 		"echo-client":      m.echo,
+		"churn-timing":     m.churn,
 	}
 }
 

@@ -39,22 +39,29 @@ const (
 
 func (s churnStage) String() string { return [...]string{"dial", "write", "read", "echo"}[s] }
 
-type churnFailures struct {
-	attempts atomic.Int64
-	stages   [churnStageCount]failureStage
+type churnCounters struct {
+	attempts             atomic.Int64
+	completedInWindow    atomic.Int64
+	completedDuringDrain atomic.Int64
+	canceled             atomic.Int64
+	stages               [churnStageCount]failureStage
 }
 
-func (f *churnFailures) record(stage churnStage, err error) {
+func (f *churnCounters) record(stage churnStage, err error) {
 	f.stages[stage].record(err)
 }
 
-func (f *churnFailures) accounting() *result.ChurnAccounting {
+func (f *churnCounters) accounting() *result.ChurnAccounting {
 	a := &result.ChurnAccounting{
-		Attempts:      f.attempts.Load(),
-		DialFailures:  f.stages[churnDial].count.Load(),
-		WriteFailures: f.stages[churnWrite].count.Load(),
-		ReadFailures:  f.stages[churnRead].count.Load(),
-		EchoFailures:  f.stages[churnEcho].count.Load(),
+		Attempts:             f.attempts.Load(),
+		Version:              1,
+		CompletedInWindow:    f.completedInWindow.Load(),
+		CompletedDuringDrain: f.completedDuringDrain.Load(),
+		Canceled:             f.canceled.Load(),
+		DialFailures:         f.stages[churnDial].count.Load(),
+		WriteFailures:        f.stages[churnWrite].count.Load(),
+		ReadFailures:         f.stages[churnRead].count.Load(),
+		EchoFailures:         f.stages[churnEcho].count.Load(),
 	}
 	for stage := churnDial; stage < churnStageCount; stage++ {
 		a.ErrorSamples = f.stages[stage].appendSamples(a.ErrorSamples, stage.String())
@@ -106,8 +113,33 @@ func churnProbe(ctx context.Context, wsURL, srcIP string, probe []byte, deadline
 	return churnEcho, nil
 }
 
-// Run scores cycles whose dial starts inside the measurement window
+// ChurnMethod stamps actual client and configured durations, not payload metadata.
+func ChurnMethod(p Params, client string) *result.ChurnMethod {
+	timing := p.ChurnTiming
+	if timing == "" {
+		timing = result.ChurnAdmissionWindow
+	}
+	warmup, duration := p.Warmup.Nanoseconds(), p.Duration.Nanoseconds()
+	return &result.ChurnMethod{Version: 1, Timing: timing, Client: client, WarmupNs: &warmup, DurationNs: &duration}
+}
+
+// Both policies score successful cycles admitted in [start,end), including drain.
 func (churnDriver) Run(wsURL string, ctrl *control.Client, p Params) (result.Result, error) {
+	if p.Duration <= 0 || p.Warmup < 0 {
+		return result.Result{}, fmt.Errorf("churn requires positive duration and nonnegative warmup")
+	}
+	switch p.ChurnTiming {
+	case "", result.ChurnAdmissionWindow:
+		return runChurnAdmission(wsURL, ctrl, p)
+	case result.ChurnReadyWorkers:
+		return runChurnReady(wsURL, ctrl, p)
+	default:
+		return result.Result{}, fmt.Errorf("unknown churn timing %q", p.ChurnTiming)
+	}
+}
+
+// runChurnAdmission retains the historical clock, launch, snapshot and score order.
+func runChurnAdmission(wsURL string, ctrl *control.Client, p Params) (result.Result, error) {
 	conc := p.Conns
 	if conc < 1 {
 		conc = 1
@@ -120,7 +152,7 @@ func (churnDriver) Run(wsURL string, ctrl *control.Client, p Params) (result.Res
 	defer cancel()
 
 	var cycles, slowCycles, srcRot atomic.Int64
-	var failures churnFailures
+	var counters churnCounters
 	hists := make([]*metric.Hist, conc)
 	var wg sync.WaitGroup
 	for w := 0; w < conc; w++ {
@@ -136,20 +168,26 @@ func (churnDriver) Run(wsURL string, ctrl *control.Client, p Params) (result.Res
 				}
 				inWindow := !td.Before(measureStart)
 				if inWindow {
-					failures.attempts.Add(1)
+					counters.attempts.Add(1)
 				}
 				deadline := td.Add(churnProbeTimeout)
 				probeCtx, stopProbe := context.WithDeadline(ctx, deadline)
 				stage, err := churnProbe(probeCtx, wsURL, src, probe, deadline)
 				stopProbe()
 				if err != nil {
-					if inWindow && ctx.Err() == nil {
-						failures.record(stage, err)
+					if inWindow {
+						if ctx.Err() != nil {
+							counters.canceled.Add(1)
+						} else {
+							counters.record(stage, err)
+						}
 					}
 					continue
 				}
 				if inWindow {
-					lat := time.Since(td).Nanoseconds()
+					completed := time.Now()
+					lat := completed.Sub(td).Nanoseconds()
+					counters.completed(completed, measureEnd)
 					cycles.Add(1)
 					if lat >= slowChurnCycleNanos {
 						slowCycles.Add(1)
@@ -163,7 +201,10 @@ func (churnDriver) Run(wsURL string, ctrl *control.Client, p Params) (result.Res
 	}
 
 	time.Sleep(time.Until(measureStart))
+	startBefore := time.Now()
 	s0, err := ctrl.Snapshot(false)
+	startAfter := time.Now()
+	var endBefore, endAfter time.Time
 	var s1 control.Snap
 	var ctrlReason string
 	if err != nil {
@@ -172,7 +213,9 @@ func (churnDriver) Run(wsURL string, ctrl *control.Client, p Params) (result.Res
 		p.observePhase(PhaseMeasureStart)
 		time.Sleep(time.Until(measureEnd))
 		p.observePhase(PhaseMeasureEnd)
+		endBefore = time.Now()
 		s1, err = ctrl.Snapshot(false)
+		endAfter = time.Now()
 		if err != nil {
 			ctrlReason = "ctrl end: " + err.Error()
 		}
@@ -189,7 +232,27 @@ func (churnDriver) Run(wsURL string, ctrl *control.Client, p Params) (result.Res
 	}
 
 	hs, slow := cycles.Load(), slowCycles.Load()
-	accounting := failures.accounting()
+	accounting := counters.accounting()
+	accounting.AdmissionStartNs, accounting.AdmissionEndNs = measureStart.UnixNano(), measureEnd.UnixNano()
+	accounting.JoinedAtNs = time.Now().UnixNano()
+	accounting.ResourceStartBeforeNs, accounting.ResourceStartAfterNs = startBefore.UnixNano(), startAfter.UnixNano()
+	if !endBefore.IsZero() {
+		accounting.ResourceEndBeforeNs, accounting.ResourceEndAfterNs = endBefore.UnixNano(), endAfter.UnixNano()
+	}
+	accounting.ResourceInterval = "legacy unmatched interval: start-snapshot to admission-end-snapshot; denominator includes drain and startup successes outside snapshots"
+	accounting.ResourceOps = hs
+	return finishChurn(p, hists, hs, slow, accounting, s0, s1, ctrlReason)
+}
+
+func (f *churnCounters) completed(at, end time.Time) {
+	if at.Before(end) {
+		f.completedInWindow.Add(1)
+	} else {
+		f.completedDuringDrain.Add(1)
+	}
+}
+
+func finishChurn(p Params, hists []*metric.Hist, hs, slow int64, accounting *result.ChurnAccounting, s0, s1 control.Snap, ctrlReason string) (result.Result, error) {
 	nf := accounting.DialFailures + accounting.WriteFailures + accounting.ReadFailures + accounting.EchoFailures
 	res := result.Result{
 		Status:         result.OK,

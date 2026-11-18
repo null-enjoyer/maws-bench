@@ -160,6 +160,7 @@ func cmdRun(args []string) (runErr error) {
 	var methodFlags methodSpec
 	methodFlags.engineFlags(fs)
 	methodFlags.echoFlag(fs)
+	methodFlags.churnFlag(fs)
 	fs.Usage = func() { runUsage(fs) }
 	if err := fs.Parse(args); err != nil {
 		if err == flag.ErrHelp {
@@ -261,6 +262,10 @@ func cmdRun(args []string) (runErr error) {
 			plans[i].p.Duration = *durOverride
 		}
 		plans[i].cell.Pinned = pinnedFor(plans[i].cell)
+		if plans[i].cell.Workload == "churn" {
+			plans[i].p.ChurnTiming = method.churn
+			plans[i].cell.ChurnMethod = workload.ChurnMethod(plans[i].p, loadClientFlag)
+		}
 		if plans[i].cell.Workload == "idle" {
 			plans[i].cell.IdleTCPKeepAlive = result.IdleTCPKeepAliveDisabled
 		}

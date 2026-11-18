@@ -35,17 +35,18 @@ func (a Archetype) String() string {
 
 // Params is the per-run configuration handed to a Driver
 type Params struct {
-	EchoClient   string        // echo loop selected by --echo-client
-	Payload      payload.Kind  // payload content kind
-	Size         int           // payload size in bytes
-	Conns        int           // concurrent connections (meaning is driver-specific)
-	Rate         int           // offered message rate per second (driver-specific)
-	Compress     bool          // enable permessage-deflate
-	Duration     time.Duration // measurement window length
-	Warmup       time.Duration // pre-measurement warmup period
-	TargetConns  int           // desired connection count (idle workload)
-	Pacing       string        // open-loop arrival pattern: PacingSpread (default) or PacingBatch
-	ObservePhase func(Phase)   // optional process-level diagnostics outside message paths
+	ChurnTiming  string            // --churn-timing; empty preserves admission-window
+	EchoClient   string            // echo loop selected by --echo-client
+	Payload      payload.Kind      // payload content kind
+	Size         int               // payload size in bytes
+	Conns        int               // concurrent connections (meaning is driver-specific)
+	Rate         int               // offered message rate per second (driver-specific)
+	Compress     bool              // enable permessage-deflate
+	Duration     time.Duration     // measurement window length
+	Warmup       time.Duration     // pre-measurement warmup period
+	TargetConns  int               // desired connection count (idle workload)
+	Pacing       string            // open-loop arrival pattern: PacingSpread (default) or PacingBatch
+	ObservePhase func(Phase) error // optional process-level diagnostics outside message paths
 }
 
 // Phase identifies a workload boundary used by external diagnostics
@@ -59,10 +60,11 @@ const (
 	PhaseTeardown     Phase = "teardown"
 )
 
-func (p Params) observePhase(phase Phase) {
+func (p Params) observePhase(phase Phase) error {
 	if p.ObservePhase != nil {
-		p.ObservePhase(phase)
+		return p.ObservePhase(phase)
 	}
+	return nil
 }
 
 // Pacing modes for open-loop workloads: how per-connection senders are scheduled across each send interval

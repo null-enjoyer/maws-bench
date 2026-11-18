@@ -34,9 +34,11 @@ func cmdLoad(args []string) error {
 	rep := fs.Int("rep", 0, "repetition index")
 	loadClient := fs.String("load-client", "gorilla", "load-generator client library: gorilla (default, the neutral-comparison constant) or maws (dogfood maws's own maws.Dialer - NOT a fair comparison baseline)")
 	pacing := fs.String("pacing", "", "open-loop arrival pattern: spread (default) or batch")
+	phaseAckFD := fs.Int("phase-ack-fd", 0, "ready-worker diagnostic boundary acknowledgement descriptor")
 	phaseFD := fs.Int("phase-fd", 0, "orchestrator lifecycle pipe descriptor")
 	var methodFlags methodSpec
 	methodFlags.echoFlag(fs)
+	methodFlags.churnFlag(fs)
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -63,9 +65,27 @@ func cmdLoad(args []string) error {
 		defer func() { _ = phases.Close() }()
 		phaseEncoder = json.NewEncoder(phases)
 	}
+	var phaseAck *os.File
+	var phaseErr error
+	if *phaseAckFD > 0 {
+		phaseAck, err = openPhaseAck(*phaseAckFD)
+		if err != nil {
+			return err
+		}
+		defer phaseAck.Close()
+	}
 	emitPhase := func(phase string) {
 		if phaseEncoder != nil {
-			_ = phaseEncoder.Encode(loadPhase{Phase: phase, At: time.Now().UTC()})
+			ack := phaseAck != nil && (phase == "measure_start" || phase == "measure_end")
+			if err := phaseEncoder.Encode(loadPhase{Phase: phase, At: time.Now().UTC(), Ack: ack}); err != nil {
+				if phaseAck != nil {
+					phaseErr = err
+				}
+				return
+			}
+			if ack {
+				phaseErr = waitPhaseAck(phaseAck, 10*time.Second)
+			}
 		}
 	}
 	emitPhase("load_startup")
@@ -81,6 +101,7 @@ func cmdLoad(args []string) error {
 
 	p := workload.Params{
 		EchoClient:  cell.EchoClient,
+		ChurnTiming: method.churn,
 		Payload:     payload.Kind(*pl),
 		Size:        *size,
 		Conns:       *conns,
@@ -110,7 +131,7 @@ func cmdLoad(args []string) error {
 		defer stopProfile()
 	}
 	if phaseEncoder != nil || profileFile != nil {
-		p.ObservePhase = func(phase workload.Phase) {
+		p.ObservePhase = func(phase workload.Phase) error {
 			if profileFile != nil && phase == workload.PhaseMeasureStart {
 				profileErr = pprof.StartCPUProfile(profileFile)
 				profiling = profileErr == nil
@@ -119,10 +140,14 @@ func cmdLoad(args []string) error {
 			if phase == workload.PhaseMeasureEnd {
 				stopProfile()
 			}
+			return phaseErr
 		}
 	}
 	emitPhase("load")
 	res, err := d.Run(*ws, cl, p)
+	if phaseErr != nil {
+		return fmt.Errorf("phase acknowledgement: %w", phaseErr)
+	}
 	if profileErr != nil {
 		return fmt.Errorf("load profile: %w", profileErr)
 	}
@@ -132,6 +157,9 @@ func cmdLoad(args []string) error {
 	}
 
 	res.Cell = cell
+	if *wl == "churn" {
+		res.ChurnMethod = workload.ChurnMethod(p, *loadClient)
+	}
 	if *wl == "latency" {
 		res.LatencyMethod = workload.LatencyMethod(p, *loadClient, false)
 	}

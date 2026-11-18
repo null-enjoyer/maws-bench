@@ -70,3 +70,31 @@ func TestSmallBufferedSelectionAcrossProviders(t *testing.T) {
 		}
 	}
 }
+
+func TestChurnTimingPresetCLIAndChild(t *testing.T) {
+	var preset Preset
+	if err := yaml.Unmarshal([]byte("churn-timing: ready-workers"), &preset); err != nil {
+		t.Fatal(err)
+	}
+	m, err := resolveMethod(methodSpec{}, preset.Method)
+	if err != nil || m.churn != result.ChurnReadyWorkers || m.settings()["churn-timing"] != result.ChurnReadyWorkers {
+		t.Fatalf("preset %+v %v", m, err)
+	}
+	var child methodSpec
+	fs := flag.NewFlagSet("load", flag.ContinueOnError)
+	child.churnFlag(fs)
+	if err := fs.Parse([]string{"--churn-timing", m.churn}); err != nil {
+		t.Fatal(err)
+	}
+	resolved, err := resolveMethod(child, methodSpec{})
+	if err != nil || resolved.churn != m.churn {
+		t.Fatalf("child %+v %v", resolved, err)
+	}
+	override, err := resolveMethod(methodSpec{Churn: result.ChurnAdmissionWindow}, preset.Method)
+	if err != nil || override.churn != result.ChurnAdmissionWindow {
+		t.Fatalf("override %+v %v", override, err)
+	}
+	if _, err := resolveMethod(methodSpec{Churn: "steady"}, methodSpec{}); err == nil {
+		t.Fatal("invalid churn timing accepted")
+	}
+}

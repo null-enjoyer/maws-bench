@@ -220,7 +220,7 @@ func TestChurnFailureAccountingKeepsEveryFailedStage(t *testing.T) {
 }
 
 func TestChurnFailureSamplesAreBounded(t *testing.T) {
-	var failures churnFailures
+	var failures churnCounters
 	for stage := churnDial; stage < churnStageCount; stage++ {
 		for n := 0; n < 10; n++ {
 			failures.record(stage, fmt.Errorf("%d %s", n, strings.Repeat("x", 1000)))

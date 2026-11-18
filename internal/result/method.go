@@ -37,3 +37,24 @@ func EffectiveEchoClient(requested string, size int, compress bool) string {
 	}
 	return EchoBaseline
 }
+
+// Churn timing policies are separate measurement methods, never pooled.
+const (
+	ChurnAdmissionWindow = "admission-window"
+	ChurnReadyWorkers    = "ready-workers"
+)
+
+// ChurnMethod records effective settings. Historical omissions stay unknown:
+// nil durations differ from a recorded zero warmup; version 0/timing "" are unknown.
+type ChurnMethod struct {
+	Version    int    `json:"version"`
+	Timing     string `json:"timing"`
+	Client     string `json:"client"`
+	WarmupNs   *int64 `json:"warmup_ns"`
+	DurationNs *int64 `json:"duration_ns"`
+}
+
+func (m *ChurnMethod) Complete() bool {
+	return m != nil && m.Version > 0 && (m.Timing == ChurnAdmissionWindow || m.Timing == ChurnReadyWorkers) &&
+		m.Client != "" && m.WarmupNs != nil && *m.WarmupNs >= 0 && m.DurationNs != nil && *m.DurationNs > 0
+}

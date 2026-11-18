@@ -59,6 +59,8 @@ func Build(dir string, opts Options) error {
 	history := readArchivedMethods(dir)
 	for i := range raw {
 		history.recover(&raw[i].Cell, raw[i].Asymmetry)
+		recoverChurnDuration(&raw[i])
+		history.recoverChurn(&raw[i].Cell)
 	}
 	summaries := aggregate(raw)
 
@@ -226,7 +228,7 @@ func writeSummaryCSV(path string, summaries []CellSummary) error {
 	defer w.Flush()
 
 	header := []string{
-		"lib", "workload", "payload", "size", "conns", "rate", "compress", "pacing", "compression_settings", "latency_method", "idle_tcp_keepalive", "engine_method", "echo_method",
+		"lib", "workload", "payload", "size", "conns", "rate", "compress", "pacing", "compression_settings", "latency_method", "idle_tcp_keepalive", "engine_method", "echo_method", "churn_method",
 		"status", "reps", "n_skip", "n_fail", "n_client_bound", "n_server_saturated",
 		"metric", "n", "dropped", "median", "mean", "stddev",
 		"min", "max", "iqr", "ci_lo", "ci_hi", "cv", "noisy",
@@ -238,7 +240,7 @@ func writeSummaryCSV(path string, summaries []CellSummary) error {
 		base := []string{
 			s.Cell.Lib, s.Cell.Workload, s.Cell.Payload, itoa(s.Cell.Size),
 			itoa(s.Cell.Conns), itoa(s.Cell.Rate), strconv.FormatBool(s.Cell.Compress), s.Cell.Pacing, compressionKey(s.Cell), strings.TrimPrefix(latencyMethodKey(s.Cell), "|"),
-			s.Cell.IdleTCPKeepAlive, engineMethod(s.Cell), echoMethod(s.Cell),
+			s.Cell.IdleTCPKeepAlive, engineMethod(s.Cell), echoMethod(s.Cell), churnMethodLabel(s.Cell),
 			s.Status, itoa(s.Reps), itoa(s.NSkip), itoa(s.NFail), itoa(s.NClientBound), itoa(s.NServerSat),
 		}
 		if len(s.Metrics) == 0 {
@@ -541,6 +543,7 @@ func buildRows(subs []CellSummary) (rows []rowEntry, varying map[string]bool) {
 	methods := map[string]bool{}
 	idlePolicies := map[string]bool{}
 	echoMethods := map[string]bool{}
+	churnMethods := map[string]bool{}
 	for _, r := range rows {
 		payload[r.cell.Payload] = true
 		size[r.cell.Size] = true
@@ -556,6 +559,7 @@ func buildRows(subs []CellSummary) (rows []rowEntry, varying map[string]bool) {
 		methods[latencyMethodKey(r.cell)] = true
 		idlePolicies[idleTransportKey(r.cell)] = true
 		echoMethods[echoMethod(r.cell)] = true
+		churnMethods[churnMethodKey(r.cell)] = true
 	}
 	if len(payload) > 1 {
 		varying["payload"] = true
@@ -585,6 +589,7 @@ func buildRows(subs []CellSummary) (rows []rowEntry, varying map[string]bool) {
 		varying["latency_method"] = true
 	}
 	varying["echo_method"] = len(echoMethods) > 1
+	varying["churn_method"] = len(churnMethods) > 1
 	if len(idlePolicies) > 1 {
 		varying["idle_tcp_keepalive"] = true
 	}
@@ -596,7 +601,7 @@ func buildRows(subs []CellSummary) (rows []rowEntry, varying map[string]bool) {
 
 // rowKey identifies a row by every parameter except the library
 func rowKey(c result.Cell) string {
-	return fmt.Sprintf("%s|%d|%d|%d|%t|%s|%t|%s", c.Payload, c.Size, c.Conns, c.Rate, c.Compress, c.Pacing, c.Pinned, compressionCohort(c)) + latencyMethodKey(c) + idleTransportKey(c) + echoAxis(c)
+	return fmt.Sprintf("%s|%d|%d|%d|%t|%s|%t|%s", c.Payload, c.Size, c.Conns, c.Rate, c.Compress, c.Pacing, c.Pinned, compressionCohort(c)) + latencyMethodKey(c) + idleTransportKey(c) + echoAxis(c) + churnMethodKey(c)
 }
 
 // fixedParamsCaption describes the parameters held constant across all rows, for
@@ -607,6 +612,9 @@ func fixedParamsCaption(rows []rowEntry, varying map[string]bool) string {
 	}
 	c := rows[0].cell
 	var parts []string
+	if c.Workload == "churn" && !varying["churn_method"] {
+		parts = append(parts, churnMethodLabel(c))
+	}
 	if m := echoMethod(c); m != "" && !varying["echo_method"] {
 		parts = append(parts, m)
 	}
@@ -642,6 +650,9 @@ func fixedParamsCaption(rows []rowEntry, varying map[string]bool) string {
 // falling back to payload/size when nothing varies
 func rowLabel(c result.Cell, varying map[string]bool) string {
 	var parts []string
+	if varying["churn_method"] {
+		parts = append(parts, churnMethodLabel(c))
+	}
 	if varying["echo_method"] {
 		m := echoMethod(c)
 		if m == "" {
@@ -1232,6 +1243,9 @@ func nsFigure(ns float64) metricFigure {
 // cellDesc renders a one-line human description of a cell for regression output
 func cellDesc(c result.Cell) string {
 	s := fmt.Sprintf("%s/%s %s %s", c.Lib, c.Workload, c.Payload, sizeLabel(c.Size))
+	if c.Workload == "churn" {
+		s += " " + churnMethodLabel(c)
+	}
 	if c.Conns > 0 {
 		s += fmt.Sprintf(" c=%d", c.Conns)
 	}
