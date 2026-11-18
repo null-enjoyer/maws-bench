@@ -2,7 +2,7 @@
 
 `bench run`, `bench cell` and `bench load` accept `--churn-timing`.
 The preset key is `churn-timing`; CLI selection overrides the preset.
-Matrix `run` churn keeps its existing zero warmup regardless of global preset
+Matrix `run` churn uses zero warmup regardless of global preset
 warmup. `cell` and `load --warmup` honor the supplied warmup.
 
 | Policy | Admission clock | Resource interval |
@@ -26,14 +26,14 @@ attempts = completed_in_window + completed_during_drain + fails + canceled
 ops = completed_in_window + completed_during_drain
 ```
 
-Warmup attempts never enter this accounting. Each probe keeps its existing
+Warmup attempts never enter this accounting. Each probe has a
 15-second timeout. Control/diagnostic failures fail the run; cancellation is
 accounted separately from workload failures. Ready-worker control/diagnostic
 start failure never releases the measurement gate.
 
 In ready mode `measure_start` precedes release, `drain` marks the end of
-admission, and `measure_end` follows drain. In the default mode phase ordering
-is unchanged. Raw admission timestamps and join time distinguish these clocks.
+admission, and `measure_end` follows drain. In the default mode, `measure_start` follows worker launch and
+`measure_end` precedes drain. Raw admission timestamps and join time distinguish these clocks.
 The raw `resource_*_before_ns`/`after_ns` bracket each control snapshot RPC;
 `resource_ops` is the same successful admission cohort as `ops`. Process CPU
 samples in `diagnostics.jsonl` have their own actual timestamps. Resource totals
