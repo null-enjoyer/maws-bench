@@ -70,7 +70,7 @@ Command-line values override preset values.
 
 | Flag | Default | Options |
 |---|---|---|
-| `--engine-admission` | `http` | `http` uses the Engine handler. `direct` uses `Engine.Serve`. `native` uses Linux TCP `Engine.ServeNative`. |
+| `--engine-admission` | `http` | `http` uses the Engine handler. `direct` uses `Engine.Serve`. |
 | `--engine-acceptors` | `default` | One ordinary listener by default. A positive count (including `1`) uses `SO_REUSEPORT` on every listener, sharing one Engine. |
 | `--engine-workers` | `auto` | `auto` uses the server process's `runtime.NumCPU()` after placement. A positive integer fixes the count. |
 | `--engine-spin` | `default` | `default` uses the Engine spin budget. `disabled` parks immediately. |
@@ -79,6 +79,16 @@ Command-line values override preset values.
 The Engine flags apply to both maws Engine adapters. The echo method applies across all providers.
 `env.json` and `run.json` record the selected policies. Raw rows and summaries identify the effective method.
 `WSBENCH_LOAD_CPUPROFILE=load.pprof` profiles the measured load window.
+
+Compare the standard Engine and direct 2/16 as separate runs with the same client:
+
+```sh
+./bench run --preset headline --pin --echo-client small-buffered
+./bench run --preset headline --pin --echo-client small-buffered \
+  --engine-admission direct --engine-acceptors 2 --engine-workers 16 --engine-spin disabled
+```
+
+Keep each configuration separate in published tables and charts.
 
 ## Results
 

@@ -26,7 +26,7 @@ func init() {
 	}
 	switch os.Args[1] {
 	case "serve":
-		if mode == "native_acceptor_failure" {
+		if mode == "direct_acceptor_failure" {
 			engine, err := srv.Get("maws-engine")
 			if err != nil {
 				panic(err)
@@ -168,7 +168,7 @@ func TestCellPersistsActualLoadExitBeforeResultFailure(t *testing.T) {
 
 type failedAcceptorAdapter struct{ srv.Adapter }
 
-func (failedAcceptorAdapter) Name() string { return "test-failed-native-acceptor" }
+func (failedAcceptorAdapter) Name() string { return "test-failed-direct-acceptor" }
 func (a failedAcceptorAdapter) ServeEcho(ln net.Listener, opt srv.Options) (srv.Handle, error) {
 	h, err := a.Adapter.ServeEcho(ln, opt)
 	if err == nil {
@@ -177,18 +177,18 @@ func (a failedAcceptorAdapter) ServeEcho(ln net.Listener, opt srv.Options) (srv.
 	return h, err
 }
 
-func TestNativeAcceptorFailureFailsCellAtShutdown(t *testing.T) {
+func TestDirectAcceptorFailureFailsCellAtShutdown(t *testing.T) {
 	if runtime.GOOS != "linux" {
-		t.Skip("Linux native admission")
+		t.Skip("Linux Engine admission")
 	}
-	t.Setenv("WSBENCH_TEST_LIFECYCLE_CHILD", "native_acceptor_failure")
+	t.Setenv("WSBENCH_TEST_LIFECYCLE_CHILD", "direct_acceptor_failure")
 	t.Setenv("WSBENCH_TEST_LOAD_STARTED", filepath.Join(t.TempDir(), "started"))
 	self, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := result.Cell{Lib: "test-failed-native-acceptor", Workload: "echo",
-		Engine: &result.EngineMethod{Admission: "native", Acceptors: 2, Workers: 1, Spin: "disabled"}}
+	c := result.Cell{Lib: "test-failed-direct-acceptor", Workload: "echo",
+		Engine: &result.EngineMethod{Admission: "direct", Acceptors: 2, Workers: 1, Spin: "disabled"}}
 	r, err := runCell(self, c, workload.Params{}, 0, nil)
 	if err == nil || r.Status != result.Fail || !strings.Contains(r.Reason, "Engine listener 1") || r.Ops != 123 {
 		t.Fatalf("serve shutdown did not invalidate measured cell: result=%+v err=%v", r, err)
@@ -197,6 +197,6 @@ func TestNativeAcceptorFailureFailsCellAtShutdown(t *testing.T) {
 	health.record(r)
 	health.finish(nil)
 	if !health.failed() || health.Totals.Fail != 1 {
-		t.Fatalf("degraded native acceptors passed health: %+v", health)
+		t.Fatalf("degraded acceptors passed health: %+v", health)
 	}
 }

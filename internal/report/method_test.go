@@ -1,6 +1,7 @@
 package report
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -99,5 +100,35 @@ func TestMixedMethodOverviewCannotPoolCurves(t *testing.T) {
 		if !strings.Contains(notes, want) {
 			t.Errorf("%s missing from %q", want, notes)
 		}
+	}
+}
+
+func TestArchivedNativeMethodRemainsReadable(t *testing.T) {
+	var c result.Cell
+	if err := json.Unmarshal([]byte(`{"lib":"maws-engine","workload":"churn","engine":{"admission":"native","acceptors":2,"workers":16,"spin":"disabled"}}`), &c); err != nil {
+		t.Fatal(err)
+	}
+	if c.Engine.ValidAdmission() {
+		t.Fatal("archived admission accepted for execution")
+	}
+	if got := engineMethod(c); got != "native,2-reuseport,16-workers,disabled-spin" {
+		t.Fatal(got)
+	}
+	direct := c
+	direct.Engine = &result.EngineMethod{Admission: "direct", Acceptors: 2, Workers: 16, Spin: "disabled"}
+	if engineAxis(c) == engineAxis(direct) {
+		t.Fatal("archived native merged with direct")
+	}
+	summaries := aggregate([]result.Result{{Cell: c}, {Cell: direct}})
+	rows, varying := buildRows(summaries)
+	if len(rows) != 2 {
+		t.Fatalf("lost archived mode: %+v", rows)
+	}
+	labels := []string{}
+	for _, row := range rows {
+		labels = append(labels, rowLabel(row.cell, varying))
+	}
+	if !strings.Contains(strings.Join(labels, " "), "native") {
+		t.Fatal(labels)
 	}
 }

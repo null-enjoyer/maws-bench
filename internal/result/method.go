@@ -12,7 +12,7 @@ type EngineMethod struct {
 // ValidAdmission accepts the zero-value HTTP policy used by adapter callers.
 func (m EngineMethod) ValidAdmission() bool {
 	switch m.Admission {
-	case "", "http", "direct", "native":
+	case "", "http", "direct":
 		return true
 	default:
 		return false

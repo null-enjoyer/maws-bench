@@ -201,7 +201,7 @@ func TestEngineReusePortRejectsClosedListener(t *testing.T) {
 }
 
 func TestEngineAcceptorLifecycle(t *testing.T) {
-	for _, admission := range []string{"http", "direct", "native"} {
+	for _, admission := range []string{"http", "direct"} {
 		for _, acceptors := range []int{0, 1, 2, 4} {
 			t.Run(fmt.Sprintf("%s/%d", admission, acceptors), func(t *testing.T) {
 				ln := acceptorTestListener(t)
@@ -285,21 +285,21 @@ func TestEngineAcceptorStartupErrorClosesListener(t *testing.T) {
 	}
 }
 
-func TestNativeAdmissionRejectsWrappedListenerBeforeStartup(t *testing.T) {
+func TestUnsupportedAdmissionClosesListenerBeforeStartup(t *testing.T) {
 	tcp := acceptorTestListener(t)
 	wrapped := struct{ net.Listener }{tcp}
 	opt := Options{Engine: result.EngineMethod{Admission: "native", Acceptors: 2}}
 	if h, err := (mawsEngine{}).ServeEcho(wrapped, opt); err == nil || h != nil {
-		t.Fatalf("native accepted wrapped listener: handle=%v error=%v", h, err)
+		t.Fatalf("unsupported admission accepted: handle=%v error=%v", h, err)
 	}
 	if _, err := tcp.Accept(); !errors.Is(err, net.ErrClosed) {
-		t.Fatalf("native startup leaked listener: %v", err)
+		t.Fatalf("startup leaked listener: %v", err)
 	}
 }
 
-func TestNativeListenerFailureReachesHandleClose(t *testing.T) {
+func TestDirectListenerFailureReachesHandleClose(t *testing.T) {
 	ln := acceptorTestListener(t)
-	opt := Options{Engine: result.EngineMethod{Admission: "native", Workers: 1, Acceptors: 2}}
+	opt := Options{Engine: result.EngineMethod{Admission: "direct", Workers: 1, Acceptors: 2}}
 	handle, err := (mawsEngine{}).ServeEcho(ln, opt)
 	if err != nil {
 		t.Fatal(err)

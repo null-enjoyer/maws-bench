@@ -15,11 +15,11 @@ func TestMethodPresetAndEngineChildFlags(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m, err := resolveMethod(methodSpec{Admission: "native", Acceptors: "1", Workers: "3"}, preset.Method)
+	m, err := resolveMethod(methodSpec{Admission: "http", Acceptors: "1", Workers: "3"}, preset.Method)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := result.EngineMethod{Admission: "native", Acceptors: 1, Workers: 3, Spin: "disabled"}
+	want := result.EngineMethod{Admission: "http", Acceptors: 1, Workers: 3, Spin: "disabled"}
 	if m.engine != want || m.echo != result.EchoSmallBuffered {
 		t.Fatalf("resolved %+v", m)
 	}
@@ -40,7 +40,7 @@ func TestMethodDefaultsAndInvalidSelectors(t *testing.T) {
 	if err != nil || m.echo != result.EchoBaseline || m.engine != (result.EngineMethod{Admission: "http", Spin: "default"}) {
 		t.Fatalf("defaults %+v, %v", m, err)
 	}
-	for _, invalid := range []methodSpec{{Acceptors: "0"}, {Acceptors: "-1"}, {Workers: "0"}, {Workers: "cpu"}, {Admission: "tcp"}, {Spin: "0"}, {Echo: "reuse"}} {
+	for _, invalid := range []methodSpec{{Acceptors: "0"}, {Acceptors: "-1"}, {Workers: "0"}, {Workers: "cpu"}, {Admission: "tcp"}, {Admission: "native"}, {Spin: "0"}, {Echo: "reuse"}} {
 		if _, err := resolveMethod(invalid, methodSpec{}); err == nil {
 			t.Errorf("accepted %+v", invalid)
 		}

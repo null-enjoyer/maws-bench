@@ -19,7 +19,7 @@ type methodSpec struct {
 }
 
 func (s *methodSpec) engineFlags(fs *flag.FlagSet) {
-	fs.StringVar(&s.Admission, "engine-admission", "", "Engine admission: http (default), direct, or native (Linux TCP)")
+	fs.StringVar(&s.Admission, "engine-admission", "", "Engine admission: http (default) or direct")
 	fs.StringVar(&s.Acceptors, "engine-acceptors", "", "Engine listeners: default (one ordinary listener) or positive count with SO_REUSEPORT")
 	fs.StringVar(&s.Workers, "engine-workers", "", "Engine worker count: auto (server runtime.NumCPU) or positive count")
 	fs.StringVar(&s.Spin, "engine-spin", "", "Engine poll spinning: default or disabled")
@@ -38,7 +38,7 @@ func resolveMethod(flags, preset methodSpec) (benchmarkMethod, error) {
 	var m benchmarkMethod
 	m.engine.Admission = cmp.Or(flags.Admission, preset.Admission, "http")
 	if !m.engine.ValidAdmission() {
-		return m, fmt.Errorf("--engine-admission %q invalid (want http, direct, or native)", m.engine.Admission)
+		return m, fmt.Errorf("--engine-admission %q invalid (want http or direct)", m.engine.Admission)
 	}
 	m.engine.Spin = cmp.Or(flags.Spin, preset.Spin, "default")
 	if m.engine.Spin != "default" && m.engine.Spin != "disabled" {

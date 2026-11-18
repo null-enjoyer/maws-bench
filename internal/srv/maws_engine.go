@@ -75,12 +75,7 @@ func (a mawsEngine) serve(ln net.Listener, opt Options, h maws.Handler) (Handle,
 		_ = ln.Close()
 		return nil, fmt.Errorf("invalid Engine method: %+v", method)
 	}
-	if method.Admission == "native" {
-		if _, ok := ln.(*net.TCPListener); !ok {
-			_ = ln.Close()
-			return nil, fmt.Errorf("native Engine admission requires *net.TCPListener, got %T", ln)
-		}
-	}
+
 	shards := method.Workers
 	if shards == 0 {
 		shards = runtime.NumCPU()
@@ -110,10 +105,6 @@ func (a mawsEngine) serve(ln net.Listener, opt Options, h maws.Handler) (Handle,
 	handle := &engineHandle{eng: eng, shards: shards, listeners: listeners, serveErrors: make([]error, len(listeners))}
 	serve := eng.Serve
 	switch method.Admission {
-	case "native":
-		// The reserved listener was checked above. Each reuseport listener is
-		// created by net.ListenConfig.Listen on the same TCP network.
-		serve = func(l net.Listener) error { return eng.ServeNative(l.(*net.TCPListener)) }
 	case "", "http":
 		handle.hs = &http.Server{Handler: eng.Handler()}
 		serve = handle.hs.Serve
