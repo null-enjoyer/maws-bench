@@ -146,3 +146,10 @@ func keepAliveLabel(c result.Cell) string {
 	}
 	return "server keepalive " + c.ServerTCPKeepAlive
 }
+
+func keepAliveMethod(c result.Cell) string {
+	if c.ServerTCPKeepAlive == "" {
+		return ""
+	}
+	return "server keepalive " + c.ServerTCPKeepAlive
+}

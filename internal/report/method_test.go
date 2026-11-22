@@ -263,3 +263,29 @@ func TestServerKeepAliveSeparatesRowsAndKeepsHistoricalKey(t *testing.T) {
 		t.Fatalf("indistinguishable labels: %v", labels)
 	}
 }
+
+func TestRegressSeparatesRecordedMethods(t *testing.T) {
+	write := func(c result.Cell, rate float64) string {
+		path := filepath.Join(t.TempDir(), "summary.json")
+		s := CellSummary{Cell: c, Metrics: map[string]stat.Summary{"msgs_per_sec": {Median: rate, CILo: rate, CIHi: rate}}}
+		if err := writeSummaryJSON(path, []CellSummary{s}); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	profile := &result.CompressionProfile{Server: result.DeflateSettings{Codec: "github.com/klauspost/compress/flate"}, ClientLibrary: "gorilla"}
+	historical := result.Cell{Lib: "gws", Workload: "echo", Compress: true, Compression: profile}
+	placed := historical
+	placed.Placement = &result.Placement{Policy: result.PlacementExplicit, ServerCPUs: "4-7,20-23", LoadCPUs: "8-15,24-31", ServerGOMAXPROCS: 8, LoadGOMAXPROCS: 16}
+	keepAlive := historical
+	keepAlive.ServerTCPKeepAlive = result.KeepAliveDisabled
+	for name, current := range map[string]result.Cell{"placement": placed, "keepalive": keepAlive} {
+		regressed, msg, err := Regress(write(historical, 100), write(current, 50), 5)
+		if err != nil || regressed || !strings.Contains(msg, "no comparable cells") || !strings.Contains(msg, "NOT COMPARED: 1 current cells") {
+			t.Fatalf("%s: %v %s %v", name, regressed, msg, err)
+		}
+	}
+	if regressed, msg, err := Regress(write(keepAlive, 100), write(keepAlive, 50), 5); err != nil || !regressed {
+		t.Fatalf("identical recorded method not compared: %v %s %v", regressed, msg, err)
+	}
+}
