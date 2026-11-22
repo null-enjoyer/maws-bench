@@ -84,12 +84,13 @@ func (echoDriver) Run(wsURL string, ctrl *control.Client, p Params) (result.Resu
 	}
 
 	res := result.Result{
-		ServerRuntime: &s1.Runtime,
-		Status:        result.OK,
-		Ops:           ops,
-		DurationNs:    dur.Nanoseconds(),
-		MBPerSec:      mbPerSec(ops, p.Size, dur),
-		MsgsPerSec:    float64(ops) / dur.Seconds(),
+		ServerRuntime:     &s1.Runtime,
+		KeepAliveObserved: keepAliveObserved(s0, s1),
+		Status:            result.OK,
+		Ops:               ops,
+		DurationNs:        dur.Nanoseconds(),
+		MBPerSec:          mbPerSec(ops, p.Size, dur),
+		MsgsPerSec:        float64(ops) / dur.Seconds(),
 		// Mean per-round-trip latency = window * concurrency / ops
 		MeanLat:    int64(float64(dur.Nanoseconds()) * float64(p.Conns) / float64(ops)),
 		Goroutines: s1.Mem.Goroutines,

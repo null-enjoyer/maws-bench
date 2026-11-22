@@ -65,6 +65,9 @@ func runCell(self string, c result.Cell, p workload.Params, rep int, diagnostics
 	serveArgs := []string{"serve", "--lib", c.Lib, "--workload", c.Workload,
 		"--max-msg", itoa64(maxMsgFor(c.Size))}
 	serveArgs = append(serveArgs, engineArgs(c.Engine)...)
+	if c.ServerTCPKeepAlive != "" {
+		serveArgs = append(serveArgs, "--server-keepalive", c.ServerTCPKeepAlive)
+	}
 	if c.Compress {
 		serveArgs = append(serveArgs, "--compress")
 	}
@@ -220,12 +223,14 @@ func runCell(self string, c result.Cell, p workload.Params, rep int, diagnostics
 	if c.ChurnMethod != nil && !reflect.DeepEqual(c.ChurnMethod, res.ChurnMethod) {
 		return result.Result{}, fmt.Errorf("load reported churn method %+v, planned %+v", res.ChurnMethod, c.ChurnMethod)
 	}
-	if err := verifyPlacement(c.Placement, res); err != nil {
-		observations.event("placement_mismatch", "", err.Error())
-		res.Cell = c
-		res.Status = result.Fail
-		res.Reason = appendReason(res.Reason, err.Error())
-		return res, err
+	if res.Status != result.Fail && res.Status != result.Skip {
+		if err := verifyCell(c, &res); err != nil {
+			observations.event("method_mismatch", "serve", err.Error())
+			res.Cell = c
+			res.Status = result.Fail
+			res.Reason = appendReason(res.Reason, err.Error())
+			return res, err
+		}
 	}
 	// Stamp the effective (pinned-stamped) cell for the manual `bench cell` path;
 	// `bench run` overwrites Cell with its own plan cell
@@ -398,6 +403,7 @@ func cmdCell(args []string) error {
 	diagnosticsPath := fs.String("diagnostics-file", "", "optional capped diagnostics JSONL file (disabled when empty)")
 	var methodFlags methodSpec
 	methodFlags.engineFlags(fs)
+	methodFlags.serverFlags(fs)
 	methodFlags.echoFlag(fs)
 	methodFlags.churnFlag(fs)
 	if err := fs.Parse(args); err != nil {
@@ -466,3 +472,34 @@ func cmdCell(args []string) error {
 
 func itoa(n int) string     { return fmt.Sprintf("%d", n) }
 func itoa64(n int64) string { return fmt.Sprintf("%d", n) }
+
+// verifyKeepAlive records the effective server keepalive policy and fails the
+// cell when a sampled accepted socket contradicts it
+func verifyKeepAlive(c result.Cell, res *result.Result) error {
+	observed := res.KeepAliveObserved
+	if observed == nil {
+		return nil
+	}
+	policy, expect := c.ServerTCPKeepAlive, srv.ExpectKeepAlive(c.Lib, c.ServerTCPKeepAlive)
+	if c.Workload == "idle" {
+		policy, expect = result.KeepAliveDisabled, false
+	}
+	observed.Effective = srv.EffectiveKeepAlive(c.Lib, policy)
+	want := 0
+	if expect {
+		want = observed.Sampled
+	}
+	if observed.Enabled != want {
+		return fmt.Errorf("server keepalive %s: %d of %d sampled accepted sockets have SO_KEEPALIVE, want %d",
+			observed.Effective, observed.Enabled, observed.Sampled, want)
+	}
+	return nil
+}
+
+// verifyCell compares what the children report about themselves with the planned method
+func verifyCell(c result.Cell, res *result.Result) error {
+	if err := verifyKeepAlive(c, res); err != nil {
+		return err
+	}
+	return verifyPlacement(c.Placement, *res)
+}

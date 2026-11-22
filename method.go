@@ -17,6 +17,7 @@ type methodSpec struct {
 	Spin      string `yaml:"engine-spin,omitempty"`
 	Churn     string `yaml:"churn-timing,omitempty"`
 	Echo      string `yaml:"echo-client,omitempty"`
+	KeepAlive string `yaml:"server-keepalive,omitempty"`
 }
 
 func (s *methodSpec) engineFlags(fs *flag.FlagSet) {
@@ -24,6 +25,10 @@ func (s *methodSpec) engineFlags(fs *flag.FlagSet) {
 	fs.StringVar(&s.Acceptors, "engine-acceptors", "", "Engine listeners: default (one ordinary listener) or positive count with SO_REUSEPORT")
 	fs.StringVar(&s.Workers, "engine-workers", "", "Engine worker count: auto (server runtime.NumCPU) or positive count")
 	fs.StringVar(&s.Spin, "engine-spin", "", "Engine poll spinning: default or disabled")
+}
+
+func (s *methodSpec) serverFlags(fs *flag.FlagSet) {
+	fs.StringVar(&s.KeepAlive, "server-keepalive", "", "server TCP keepalive for accepted non-idle sockets: adapter-default (default; Go's 15 s listener default, fib native off), disabled or enabled-15s")
 }
 
 func (s *methodSpec) echoFlag(fs *flag.FlagSet) {
@@ -35,9 +40,10 @@ func (s *methodSpec) churnFlag(fs *flag.FlagSet) {
 }
 
 type benchmarkMethod struct {
-	churn  string
-	engine result.EngineMethod
-	echo   string
+	keepAlive string
+	churn     string
+	engine    result.EngineMethod
+	echo      string
 }
 
 func resolveMethod(flags, preset methodSpec) (benchmarkMethod, error) {
@@ -60,6 +66,10 @@ func resolveMethod(flags, preset methodSpec) (benchmarkMethod, error) {
 	m.echo = cmp.Or(flags.Echo, preset.Echo, result.EchoBaseline)
 	if m.echo != result.EchoBaseline && m.echo != result.EchoSmallBuffered {
 		return m, fmt.Errorf("--echo-client %q invalid (want baseline or small-buffered)", m.echo)
+	}
+	m.keepAlive = cmp.Or(flags.KeepAlive, preset.KeepAlive, result.KeepAliveAdapterDefault)
+	if !result.ValidServerKeepAlive(m.keepAlive) {
+		return m, fmt.Errorf("--server-keepalive %q invalid (want adapter-default, disabled or enabled-15s)", m.keepAlive)
 	}
 	m.churn = cmp.Or(flags.Churn, preset.Churn, result.ChurnAdmissionWindow)
 	if m.churn != result.ChurnAdmissionWindow && m.churn != result.ChurnReadyWorkers {
@@ -94,12 +104,20 @@ func (m benchmarkMethod) settings() map[string]string {
 		"engine-spin":      m.engine.Spin,
 		"echo-client":      m.echo,
 		"churn-timing":     m.churn,
+		"server-keepalive": m.keepAlive,
 	}
 }
 
 func (m benchmarkMethod) apply(c *result.Cell, loadClient string) error {
 	if result.EngineProvider(c.Lib) {
 		c.Engine = &m.engine
+	}
+	if c.Workload == "idle" {
+		if m.keepAlive != result.KeepAliveAdapterDefault && m.keepAlive != result.KeepAliveDisabled {
+			return fmt.Errorf("--server-keepalive %s: idle keeps keepalive disabled on both endpoints", m.keepAlive)
+		}
+	} else {
+		c.ServerTCPKeepAlive = m.keepAlive
 	}
 	return m.applyEcho(c, loadClient)
 }

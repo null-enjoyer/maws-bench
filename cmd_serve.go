@@ -12,6 +12,7 @@ import (
 	"syscall"
 
 	"github.com/null-enjoyer/maws-bench/internal/control"
+	"github.com/null-enjoyer/maws-bench/internal/result"
 	"github.com/null-enjoyer/maws-bench/internal/srv"
 	"github.com/null-enjoyer/maws-bench/internal/workload"
 )
@@ -26,6 +27,7 @@ func cmdServe(args []string) error {
 	maxMsg := fs.Int64("max-msg", 512<<20, "max inbound message bytes")
 	var methodFlags methodSpec
 	methodFlags.engineFlags(fs)
+	methodFlags.serverFlags(fs)
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -59,7 +61,14 @@ func cmdServe(args []string) error {
 		return err
 	}
 
-	ln, err := listenWorkload(d.Archetype())
+	keepAlive := method.keepAlive
+	if d.Archetype() == workload.ArchIdle {
+		if keepAlive != result.KeepAliveAdapterDefault && keepAlive != result.KeepAliveDisabled {
+			return fmt.Errorf("--server-keepalive %s: idle keeps keepalive disabled on both endpoints", keepAlive)
+		}
+		keepAlive = result.KeepAliveDisabled
+	}
+	ln, err := listenWorkload(keepAlive)
 	if err != nil {
 		return err
 	}
@@ -68,7 +77,8 @@ func cmdServe(args []string) error {
 		Compression:    *compress,
 		MaxMessageSize: *maxMsg,
 		// Let idle servers answer WebSocket pings
-		AutoPong: d.Archetype() == workload.ArchIdle,
+		AutoPong:  d.Archetype() == workload.ArchIdle,
+		KeepAlive: keepAlive,
 	}
 
 	var h srv.Handle
@@ -116,10 +126,10 @@ func cmdServe(args []string) error {
 	return h.Close()
 }
 
-func listenWorkload(archetype workload.Archetype) (net.Listener, error) {
-	config := net.ListenConfig{}
-	if archetype == workload.ArchIdle {
-		config.KeepAlive = -1
+func listenWorkload(keepAlive string) (net.Listener, error) {
+	config, err := srv.ListenConfig(keepAlive)
+	if err != nil {
+		return nil, err
 	}
 	return config.Listen(context.Background(), "tcp", "127.0.0.1:0")
 }

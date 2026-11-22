@@ -24,6 +24,8 @@ type Snap struct {
 	LiveUnavailable bool               `json:"live_unavailable,omitempty"` // whether the live provider is absent
 	WireRead        uint64             `json:"wire_read"`                  // bytes read off the wire, if a provider is set
 	WireWrite       uint64             `json:"wire_written"`               // bytes written to the wire, if a provider is set
+	// KeepAlive samples workload sockets; control-plane sockets are excluded
+	KeepAlive *metric.KeepAliveSample `json:"keepalive,omitempty"`
 }
 
 // LiveSample reports connection count availability without sampling runtime memory
@@ -60,6 +62,7 @@ func Serve(addr string, p Providers) (*Server, error) {
 		return nil, err
 	}
 	mux := http.NewServeMux()
+	controlPort := ln.Addr().(*net.TCPAddr).Port
 	snap := func(settle bool) Snap {
 		if settle {
 			metric.SettleHeap()
@@ -68,6 +71,8 @@ func Serve(addr string, p Providers) (*Server, error) {
 		s := Snap{Mem: metric.Sample(), RSS: rss, RSSSource: src, RSSOk: ok, LiveUnavailable: p.Live == nil}
 		s.Runtime = cpuset.Current()
 		s.Runtime.EngineShards = p.EngineShards
+		keepAlive := metric.SampleKeepAlive(controlPort)
+		s.KeepAlive = &keepAlive
 		if p.Live != nil {
 			s.Live = p.Live()
 		}

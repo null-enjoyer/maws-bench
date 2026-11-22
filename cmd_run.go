@@ -159,6 +159,7 @@ func cmdRun(args []string) (runErr error) {
 	diagnosticsF := fs.Bool("diagnostics", true, "collect capped lifecycle and external host/process diagnostics (disable for overhead calibration)")
 	var methodFlags methodSpec
 	methodFlags.engineFlags(fs)
+	methodFlags.serverFlags(fs)
 	methodFlags.echoFlag(fs)
 	methodFlags.churnFlag(fs)
 	fs.Usage = func() { runUsage(fs) }

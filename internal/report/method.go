@@ -135,3 +135,14 @@ func placementLabel(c result.Cell) string {
 	}
 	return fmt.Sprintf("server cpus %s (GOMAXPROCS %d), load cpus %s (GOMAXPROCS %d)", p.ServerCPUs, p.ServerGOMAXPROCS, p.LoadCPUs, p.LoadGOMAXPROCS)
 }
+
+func keepAliveAxis(c result.Cell) string {
+	return methodAxis("server_keepalive", c.ServerTCPKeepAlive)
+}
+
+func keepAliveLabel(c result.Cell) string {
+	if c.ServerTCPKeepAlive == "" {
+		return "server keepalive unrecorded"
+	}
+	return "server keepalive " + c.ServerTCPKeepAlive
+}

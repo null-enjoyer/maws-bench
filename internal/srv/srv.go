@@ -15,6 +15,7 @@ type Options struct {
 	Compression    bool                // enable permessage-deflate
 	MaxMessageSize int64               // per-message read limit in bytes
 	AutoPong       bool                // automatically reply to pings
+	KeepAlive      string              // server TCP keepalive policy for accepted sockets
 }
 
 // Caps declares an adapter's capabilities and any disclosed behavioural

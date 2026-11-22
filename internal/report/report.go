@@ -545,6 +545,7 @@ func buildRows(subs []CellSummary) (rows []rowEntry, varying map[string]bool) {
 	echoMethods := map[string]bool{}
 	churnMethods := map[string]bool{}
 	placements := map[string]bool{}
+	keepAlives := map[string]bool{}
 	for _, r := range rows {
 		payload[r.cell.Payload] = true
 		size[r.cell.Size] = true
@@ -562,6 +563,7 @@ func buildRows(subs []CellSummary) (rows []rowEntry, varying map[string]bool) {
 		echoMethods[echoMethod(r.cell)] = true
 		churnMethods[churnMethodKey(r.cell)] = true
 		placements[placementMethod(r.cell)] = true
+		keepAlives[r.cell.ServerTCPKeepAlive] = true
 	}
 	if len(payload) > 1 {
 		varying["payload"] = true
@@ -599,12 +601,13 @@ func buildRows(subs []CellSummary) (rows []rowEntry, varying map[string]bool) {
 		varying["pinned"] = true
 	}
 	varying["placement"] = len(placements) > 1
+	varying["server_keepalive"] = len(keepAlives) > 1
 	return rows, varying
 }
 
 // rowKey identifies a row by every parameter except the library
 func rowKey(c result.Cell) string {
-	return fmt.Sprintf("%s|%d|%d|%d|%t|%s|%t|%s", c.Payload, c.Size, c.Conns, c.Rate, c.Compress, c.Pacing, c.Pinned, compressionCohort(c)) + latencyMethodKey(c) + idleTransportKey(c) + echoAxis(c) + churnMethodKey(c) + placementAxis(c)
+	return fmt.Sprintf("%s|%d|%d|%d|%t|%s|%t|%s", c.Payload, c.Size, c.Conns, c.Rate, c.Compress, c.Pacing, c.Pinned, compressionCohort(c)) + latencyMethodKey(c) + idleTransportKey(c) + echoAxis(c) + churnMethodKey(c) + placementAxis(c) + keepAliveAxis(c)
 }
 
 // fixedParamsCaption describes the parameters held constant across all rows, for
@@ -629,6 +632,9 @@ func fixedParamsCaption(rows []rowEntry, varying map[string]bool) string {
 	}
 	if c.Placement != nil && !varying["placement"] {
 		parts = append(parts, placementLabel(c))
+	}
+	if c.ServerTCPKeepAlive != "" && !varying["server_keepalive"] {
+		parts = append(parts, keepAliveLabel(c))
 	}
 	if !varying["payload"] && c.Payload != "" {
 		parts = append(parts, c.Payload)
@@ -707,6 +713,9 @@ func rowLabel(c result.Cell, varying map[string]bool) string {
 	}
 	if varying["placement"] {
 		parts = append(parts, placementLabel(c))
+	}
+	if varying["server_keepalive"] {
+		parts = append(parts, keepAliveLabel(c))
 	}
 	if varying["pinned"] {
 		if c.Pinned {

@@ -6,12 +6,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/null-enjoyer/maws-bench/internal/workload"
+	"github.com/null-enjoyer/maws-bench/internal/result"
 )
 
 func TestWorkloadListenerKeepAlive(t *testing.T) {
-	for _, kind := range []workload.Archetype{workload.ArchIdle, workload.ArchEcho, workload.ArchBroadcast} {
-		ln, err := listenWorkload(kind)
+	for _, policy := range []string{result.KeepAliveAdapterDefault, result.KeepAliveDisabled, result.KeepAliveEnabled15s} {
+		ln, err := listenWorkload(policy)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -30,20 +30,23 @@ func TestWorkloadListenerKeepAlive(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		value := -1
+		value, idle := -1, -1
 		var optionErr error
 		err = raw.Control(func(fd uintptr) {
 			value, optionErr = syscall.GetsockoptInt(int(fd), syscall.SOL_SOCKET, syscall.SO_KEEPALIVE)
+			if optionErr == nil && value != 0 {
+				idle, optionErr = syscall.GetsockoptInt(int(fd), syscall.IPPROTO_TCP, syscall.TCP_KEEPIDLE)
+			}
 		})
 		_ = client.Close()
 		_ = server.Close()
 		_ = ln.Close()
 		want := 1
-		if kind == workload.ArchIdle {
+		if policy == result.KeepAliveDisabled {
 			want = 0
 		}
-		if err != nil || optionErr != nil || value != want {
-			t.Fatalf("archetype %v: SO_KEEPALIVE=%d, want %d, errors %v/%v", kind, value, want, err, optionErr)
+		if err != nil || optionErr != nil || value != want || (want == 1 && idle != 15) {
+			t.Fatalf("%s: SO_KEEPALIVE=%d TCP_KEEPIDLE=%d, want %d, errors %v/%v", policy, value, idle, want, err, optionErr)
 		}
 	}
 }

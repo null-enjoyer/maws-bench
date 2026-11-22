@@ -56,7 +56,7 @@ func TestEngineReusePortKeepsReservedListener(t *testing.T) {
 			if originalOption != 0 {
 				t.Fatalf("initial reuseport=%d", originalOption)
 			}
-			listeners, err := engineReusePortListeners(ln, count, 0)
+			listeners, err := engineReusePortListeners(ln, count, net.ListenConfig{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -140,7 +140,7 @@ func TestEngineReusePortBindFailureRollsBack(t *testing.T) {
 
 func TestEngineReusePortDistributesToEveryListener(t *testing.T) {
 	ln := acceptorTestListener(t)
-	listeners, err := engineReusePortListeners(ln, 4, 0)
+	listeners, err := engineReusePortListeners(ln, 4, net.ListenConfig{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -195,7 +195,7 @@ func TestEngineReusePortDistributesToEveryListener(t *testing.T) {
 func TestEngineReusePortRejectsClosedListener(t *testing.T) {
 	ln := acceptorTestListener(t)
 	_ = ln.Close()
-	if listeners, err := engineReusePortListeners(ln, 4, 0); err == nil || listeners != nil {
+	if listeners, err := engineReusePortListeners(ln, 4, net.ListenConfig{}); err == nil || listeners != nil {
 		t.Fatalf("closed listener accepted: %v %v", listeners, err)
 	}
 }

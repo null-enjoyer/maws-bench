@@ -7,13 +7,12 @@ import (
 	"fmt"
 	"net"
 	"syscall"
-	"time"
 
 	"golang.org/x/sys/unix"
 )
 
-func engineReusePortListeners(ln net.Listener, count int, keepAlive time.Duration) ([]net.Listener, error) {
-	config := net.ListenConfig{KeepAlive: keepAlive, Control: func(_, _ string, raw syscall.RawConn) error {
+func engineReusePortListeners(ln net.Listener, count int, config net.ListenConfig) ([]net.Listener, error) {
+	config.Control = func(_, _ string, raw syscall.RawConn) error {
 		var optionErr error
 		err := raw.Control(func(fd uintptr) {
 			optionErr = unix.SetsockoptInt(int(fd), unix.SOL_SOCKET, unix.SO_REUSEPORT, 1)
@@ -22,7 +21,7 @@ func engineReusePortListeners(ln net.Listener, count int, keepAlive time.Duratio
 			return err
 		}
 		return optionErr
-	}}
+	}
 	return joinEngineReusePortGroup(ln, count, func(network, address string) (net.Listener, error) {
 		return config.Listen(context.Background(), network, address)
 	})

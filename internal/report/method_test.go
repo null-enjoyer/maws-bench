@@ -237,3 +237,29 @@ func TestRegressListsUnmatchedPlacement(t *testing.T) {
 		t.Fatalf("%v %s %v", regressed, msg, err)
 	}
 }
+
+func TestServerKeepAliveSeparatesRowsAndKeepsHistoricalKey(t *testing.T) {
+	old := result.Cell{Lib: "fib", Workload: "churn"}
+	key := cellKey(old)
+	var results []result.Result
+	for _, policy := range []string{"", result.KeepAliveAdapterDefault, result.KeepAliveDisabled} {
+		c := old
+		c.ServerTCPKeepAlive = policy
+		results = append(results, result.Result{Cell: c})
+	}
+	if cellKey(results[0].Cell) != key || strings.Contains(key, "keepalive") {
+		t.Fatalf("historical key changed: %s", key)
+	}
+	summaries := aggregate(results)
+	rows, varying := buildRows(summaries)
+	if len(summaries) != 3 || len(rows) != 3 || !varying["server_keepalive"] {
+		t.Fatalf("merged keepalive policies: %d summaries, %d rows", len(summaries), len(rows))
+	}
+	labels := map[string]bool{}
+	for _, row := range rows {
+		labels[rowLabel(row.cell, varying)] = true
+	}
+	if len(labels) != 3 {
+		t.Fatalf("indistinguishable labels: %v", labels)
+	}
+}

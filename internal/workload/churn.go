@@ -268,6 +268,7 @@ func finishChurn(p Params, hists []*metric.Hist, hs, slow int64, accounting *res
 		return res, nil
 	}
 	res.ServerRuntime = &s1.Runtime
+	res.KeepAliveObserved = keepAliveObserved(s0, s1)
 	if hs == 0 {
 		res.Status = result.Fail
 		res.Reason = "zero churn cycles completed"

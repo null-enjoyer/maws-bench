@@ -71,3 +71,33 @@ type Placement struct {
 	ServerGOMAXPROCS int    `json:"server_gomaxprocs"`
 	LoadGOMAXPROCS   int    `json:"load_gomaxprocs"`
 }
+
+// Server TCP keepalive policies for accepted workload sockets. Idle cells keep
+// IdleTCPKeepAliveDisabled instead.
+const (
+	// KeepAliveAdapterDefault leaves each adapter's own accept behavior: Go's
+	// 15 s default for net.Listener adapters, off for fib's native accept
+	KeepAliveAdapterDefault = "adapter-default"
+	// KeepAliveDisabled makes no keepalive setsockopt and leaves SO_KEEPALIVE off
+	KeepAliveDisabled = "disabled"
+	// KeepAliveEnabled15s sets SO_KEEPALIVE with idle 15 s, interval 15 s, count 9
+	KeepAliveEnabled15s = "enabled-15s"
+)
+
+// ValidServerKeepAlive accepts the recorded server keepalive policies
+func ValidServerKeepAlive(policy string) bool {
+	switch policy {
+	case KeepAliveAdapterDefault, KeepAliveDisabled, KeepAliveEnabled15s:
+		return true
+	}
+	return false
+}
+
+// ServerKeepAlive records the adapter's effective policy and a bounded sample of
+// accepted sockets. Sampled zero means the policy was not observed.
+type ServerKeepAlive struct {
+	Effective string `json:"effective"`
+	Sampled   int    `json:"sampled"`
+	Enabled   int    `json:"enabled"`
+	Error     string `json:"error,omitempty"`
+}

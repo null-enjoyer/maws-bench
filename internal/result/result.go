@@ -169,34 +169,36 @@ const IdleTCPKeepAliveDisabled = "disabled-both-endpoints"
 
 // Cell identifies one benchmark configuration - a single point in the test matrix
 type Cell struct {
-	ChurnMethod      *ChurnMethod        `json:"churn_method,omitempty"`
-	Engine           *EngineMethod       `json:"engine,omitempty"`
-	EchoClient       string              `json:"echo_client,omitempty"` // effective loop after size and compression selection
-	EchoLoadLibrary  string              `json:"echo_load_library,omitempty"`
-	LegacyMethod     string              `json:"legacy_method,omitempty"`      // recovered from an archived prototype run
-	IdleTCPKeepAlive string              `json:"idle_tcp_keepalive,omitempty"` // empty when the transport policy was not recorded
-	LatencyMethod    *LatencyMethod      `json:"latency_method,omitempty"`
-	Lib              string              `json:"lib"`                   // server adapter under test (maws, gorilla, ...)
-	Workload         string              `json:"workload"`              // driver kind (echo, broadcast, ...)
-	Payload          string              `json:"payload"`               // payload content kind
-	Size             int                 `json:"size"`                  // payload size in bytes
-	Conns            int                 `json:"conns"`                 // number of concurrent connections
-	Rate             int                 `json:"rate"`                  // offered message rate (per second), workload-dependent
-	Compress         bool                `json:"compress"`              // whether permessage-deflate is enabled
-	Pacing           string              `json:"pacing,omitempty"`      // open-loop arrival pattern (latency): "spread" (default) or "batch"; empty for workloads without pacing
-	Pinned           bool                `json:"pinned,omitempty"`      // serve/load CPU-pinned to disjoint physical-core groups; in the cell key so pinned never merges with unpinned
-	Compression      *CompressionProfile `json:"compression,omitempty"` // nil when codec provenance is unavailable
-	Placement        *Placement          `json:"placement,omitempty"`   // nil when children inherited the orchestrator's CPUs
+	ChurnMethod        *ChurnMethod        `json:"churn_method,omitempty"`
+	Engine             *EngineMethod       `json:"engine,omitempty"`
+	EchoClient         string              `json:"echo_client,omitempty"` // effective loop after size and compression selection
+	EchoLoadLibrary    string              `json:"echo_load_library,omitempty"`
+	LegacyMethod       string              `json:"legacy_method,omitempty"`        // recovered from an archived prototype run
+	IdleTCPKeepAlive   string              `json:"idle_tcp_keepalive,omitempty"`   // empty when the transport policy was not recorded
+	ServerTCPKeepAlive string              `json:"server_tcp_keepalive,omitempty"` // non-idle server accept policy; empty when unrecorded
+	LatencyMethod      *LatencyMethod      `json:"latency_method,omitempty"`
+	Lib                string              `json:"lib"`                   // server adapter under test (maws, gorilla, ...)
+	Workload           string              `json:"workload"`              // driver kind (echo, broadcast, ...)
+	Payload            string              `json:"payload"`               // payload content kind
+	Size               int                 `json:"size"`                  // payload size in bytes
+	Conns              int                 `json:"conns"`                 // number of concurrent connections
+	Rate               int                 `json:"rate"`                  // offered message rate (per second), workload-dependent
+	Compress           bool                `json:"compress"`              // whether permessage-deflate is enabled
+	Pacing             string              `json:"pacing,omitempty"`      // open-loop arrival pattern (latency): "spread" (default) or "batch"; empty for workloads without pacing
+	Pinned             bool                `json:"pinned,omitempty"`      // serve/load CPU-pinned to disjoint physical-core groups; in the cell key so pinned never merges with unpinned
+	Compression        *CompressionProfile `json:"compression,omitempty"` // nil when codec provenance is unavailable
+	Placement          *Placement          `json:"placement,omitempty"`   // nil when children inherited the orchestrator's CPUs
 }
 
 // Result is one measured benchmark run for a Cell
 type Result struct {
-	ServerRuntime *cpuset.RuntimeInfo `json:"server_runtime,omitempty"`
-	LoadRuntime   *cpuset.RuntimeInfo `json:"load_runtime,omitempty"`
-	Cell          `json:",inline"`    // configuration that produced this result
-	Rep           int                 `json:"rep"`              // repetition index within the cell
-	Status        Status              `json:"status"`           // run outcome
-	Reason        string              `json:"reason,omitempty"` // human-readable explanation for non-OK status
+	ServerRuntime     *cpuset.RuntimeInfo `json:"server_runtime,omitempty"`
+	KeepAliveObserved *ServerKeepAlive    `json:"server_keepalive,omitempty"`
+	LoadRuntime       *cpuset.RuntimeInfo `json:"load_runtime,omitempty"`
+	Cell              `json:",inline"`    // configuration that produced this result
+	Rep               int                 `json:"rep"`              // repetition index within the cell
+	Status            Status              `json:"status"`           // run outcome
+	Reason            string              `json:"reason,omitempty"` // human-readable explanation for non-OK status
 
 	// StartedAtNs is the orchestrator's wall clock (UnixNano) at rep start, on every row
 	StartedAtNs int64 `json:"started_at_ns"`

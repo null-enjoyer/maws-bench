@@ -10,6 +10,7 @@ import (
 
 	"github.com/lesismal/fib"
 	fibws "github.com/lesismal/fib/websocket"
+	"github.com/null-enjoyer/maws-bench/internal/result"
 )
 
 func init() { Register(fibAdapter{}) }
@@ -99,6 +100,8 @@ func (fibAdapter) serve(ln net.Listener, opt Options, mode fibMode) (Handle, err
 	var nativeHandler fib.Handler = wsHandler
 	if mode == fibIdle {
 		nativeHandler = fibIdleHandler{wsHandler}
+	} else if opt.KeepAlive == result.KeepAliveEnabled15s {
+		nativeHandler = fibKeepAliveHandler{wsHandler}
 	}
 	// fib binds its own sockets. Keep the reserved listener open until the
 	// native ephemeral bind succeeds, then publish that socket's address.
@@ -126,6 +129,18 @@ type fibIdleHandler struct{ *fibws.ServerHandler }
 
 func (h fibIdleHandler) OnOpen(c *fib.Connection) {
 	if err := c.SetKeepAlive(false); err != nil {
+		_ = c.Close()
+		return
+	}
+	h.ServerHandler.OnOpen(c)
+}
+
+// fibKeepAliveHandler applies the same settings Go's listener applies on accept.
+// fib's native accept otherwise leaves SO_KEEPALIVE off.
+type fibKeepAliveHandler struct{ *fibws.ServerHandler }
+
+func (h fibKeepAliveHandler) OnOpen(c *fib.Connection) {
+	if err := c.SetKeepAliveConfig(keepAlive15s); err != nil {
 		_ = c.Close()
 		return
 	}

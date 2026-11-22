@@ -74,9 +74,12 @@ Command-line values override preset values.
 | `--engine-acceptors` | `default` | One ordinary listener by default. A positive count (including `1`) uses `SO_REUSEPORT` on every listener, sharing one Engine. |
 | `--engine-workers` | `auto` | `auto` uses the server process's `runtime.NumCPU()` after placement. A positive integer fixes the count. |
 | `--engine-spin` | `default` | `default` uses the Engine spin budget. `disabled` parks immediately. |
+| `--server-keepalive` | `adapter-default` | TCP keepalive on accepted non-idle server sockets. `adapter-default` keeps each adapter's behavior: Go's 15 s listener default, but off for fib's native accept. `disabled` (no keepalive setsockopt) and `enabled-15s` (idle/interval 15 s, count 9) apply to every adapter. Idle cells always disable keepalive on both endpoints. |
 | `--echo-client` | `baseline` | `small-buffered` uses one Gorilla worker and a reusable read buffer per connection for 1–1024-byte raw echo. Larger and compressed messages use the concurrent baseline. |
 
-The Engine flags apply to both maws Engine adapters. The echo method applies across all providers.
+The Engine flags apply to both maws Engine adapters. The echo method and server keepalive apply
+across all providers. Each result samples up to 64 accepted server sockets and fails when their
+`SO_KEEPALIVE` contradicts the effective policy; `server_keepalive` records the sample.
 `env.json` and `run.json` record the selected policies. Raw rows and summaries identify the effective method.
 `WSBENCH_LOAD_CPUPROFILE=load.pprof` profiles the measured load window.
 

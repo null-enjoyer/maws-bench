@@ -10,9 +10,9 @@ import (
 	"runtime"
 	"sync"
 	"sync/atomic"
-	"time"
 
 	"github.com/null-enjoyer/maws"
+	"github.com/null-enjoyer/maws-bench/internal/result"
 )
 
 func init() {
@@ -91,11 +91,17 @@ func (a mawsEngine) serve(ln net.Listener, opt Options, h maws.Handler) (Handle,
 	}
 	listeners := []net.Listener{ln}
 	if method.Acceptors > 0 {
-		keepAlive := time.Duration(0)
+		policy := opt.KeepAlive
 		if _, idle := h.(*mawsEngineIdle); idle {
-			keepAlive = -1
+			policy = result.KeepAliveDisabled
 		}
-		listeners, err = engineReusePortListeners(ln, method.Acceptors, keepAlive)
+		config, configErr := ListenConfig(policy)
+		if configErr != nil {
+			_ = eng.Close()
+			_ = ln.Close()
+			return nil, configErr
+		}
+		listeners, err = engineReusePortListeners(ln, method.Acceptors, config)
 		if err != nil {
 			_ = eng.Close()
 			_ = ln.Close()
