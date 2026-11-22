@@ -28,8 +28,11 @@ func compressionCohort(c result.Cell) string {
 	profile := *c.Compression
 	profile.Server.ThresholdBytes = max(1, profile.Server.ThresholdBytes)
 	profile.Client.ThresholdBytes = max(1, profile.Client.ThresholdBytes)
-	// Whether a library sends an incompressible result uncompressed is part of its stack
+	// Whether a library sends an incompressible result uncompressed, and which
+	// decoder it uses for inbound messages, is part of its stack
 	profile.Server.SkipIfNotSmaller = false
+	profile.Server.Inbound = ""
+	profile.Client.Inbound = ""
 	c.Compression = &profile
 	return compressionKey(c)
 }
@@ -86,8 +89,17 @@ func deflateDescription(s result.DeflateSettings) string {
 	if s.SkipIfNotSmaller {
 		policy = "sends raw when compression is not smaller"
 	}
-	return fmt.Sprintf("%s %s, level %d, threshold %dB, window %d bits, %s, %s",
-		s.Codec, s.Version, s.Level, s.ThresholdBytes, s.WindowBits, takeoverLabel(s.ContextTakeover), policy)
+	return fmt.Sprintf("%s %s, level %d, threshold %dB, window %d bits, %s, %s, %s",
+		s.Codec, s.Version, s.Level, s.ThresholdBytes, s.WindowBits, takeoverLabel(s.ContextTakeover), policy, inboundLabel(s))
+}
+
+// inboundLabel names the inbound decoder. Records without the field used the
+// configured codec in both directions
+func inboundLabel(s result.DeflateSettings) string {
+	if s.Inbound == "" {
+		return "inbound decoded by the same codec"
+	}
+	return "inbound decoded by " + s.Inbound + "'s built-in inflater"
 }
 
 func compressionExactLabel(c result.Cell) string {
@@ -99,7 +111,7 @@ func compressionExactLabel(c result.Cell) string {
 	if p.Server.SkipIfNotSmaller {
 		policy = "sends raw when compression is not smaller"
 	}
-	return fmt.Sprintf("server threshold %dB, %s; client threshold %dB", p.Server.ThresholdBytes, policy, p.Client.ThresholdBytes)
+	return fmt.Sprintf("server threshold %dB, %s, %s; client threshold %dB", p.Server.ThresholdBytes, policy, inboundLabel(p.Server), p.Client.ThresholdBytes)
 }
 
 func compressionDisclosure(c result.Cell) string {
@@ -117,7 +129,7 @@ func compressionNotes(subs []CellSummary) []string {
 	for _, s := range subs {
 		if s.Cell.Compress {
 			return []string{
-				"Deflate figures measure the total configured WebSocket stack. Rows compare the same codec/version, level, window, context-takeover policy and client. Thresholds 0B and 1B are equivalent for these nonempty payloads. The policy for sending incompressible messages raw remains library-specific and is disclosed below. Different codecs and archives with unavailable settings occupy separate rows.",
+				"Deflate figures measure the total configured WebSocket stack. Rows compare the same codec/version, level, window, context-takeover policy and client. The codec is the configured compressor. Thresholds 0B and 1B are equivalent for these nonempty payloads. The policy for sending incompressible messages raw and the inbound decoder remain library-specific and are disclosed below. Different codecs and archives with unavailable settings occupy separate rows.",
 				"The reported compression ratio is logical payload bytes divided by observed WebSocket wire bytes, including frame headers; it is not a standalone codec ratio. See each adapter's server and client settings in the footnotes.",
 			}
 		}
@@ -136,8 +148,12 @@ func compressionBenchmarkAxis(c result.Cell) string {
 	}
 	p := c.Compression
 	part := func(s result.DeflateSettings) string {
-		return fmt.Sprintf("%s-%s-l%d-t%d-w%d-ct%t-skip%t", codecLabel(s.Codec), s.Version,
+		axis := fmt.Sprintf("%s-%s-l%d-t%d-w%d-ct%t-skip%t", codecLabel(s.Codec), s.Version,
 			s.Level, s.ThresholdBytes, s.WindowBits, s.ContextTakeover, s.SkipIfNotSmaller)
+		if s.Inbound != "" {
+			axis += "-in" + s.Inbound
+		}
+		return axis
 	}
 	return axis + "/server=" + strings.ReplaceAll(part(p.Server), "/", "_") +
 		"/client=" + p.ClientLibrary + "-" + strings.ReplaceAll(part(p.Client), "/", "_")

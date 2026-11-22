@@ -58,7 +58,7 @@ Echo, broadcast and latency support raw and compressed messages. Payload choices
 | `make full` | broad raw comparison |
 | `make full-latency-batch` | synchronized-burst latency |
 | `make full-deflate` | stdlib deflate comparison |
-| `./bench all --preset full-deflate-klauspost` | klauspost comparison |
+| `./bench all --preset full-deflate-klauspost` | klauspost compressor comparison |
 | `make maws-leaks-check` | churn soak and post-load resource checks |
 
 Use `./bench presets NAME` to inspect a preset's settings.

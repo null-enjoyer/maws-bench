@@ -114,6 +114,36 @@ func TestCompressionArtifactsKeepConfigurationIdentity(t *testing.T) {
 	}
 }
 
+func TestCompressionInboundDecoderIsStackNotCohort(t *testing.T) {
+	kp := func(c result.Cell) result.Cell {
+		c.Compression.Server.Codec = "github.com/klauspost/compress/flate"
+		c.Compression.Server.Version = "v-test"
+		return c
+	}
+	maws := kp(compressionCell("maws-conn-klauspost"))
+	maws.Compression.Server.Inbound = "maws"
+	gws := kp(compressionCell("gws"))
+	rows, _ := buildRows([]CellSummary{{Cell: maws}, {Cell: gws}})
+	if len(rows) != 1 || len(rows[0].byLib) != 2 {
+		t.Fatalf("inbound decoder split the klauspost cohort: %d rows", len(rows))
+	}
+	if got := compressionDisclosure(maws); !strings.Contains(got, "inbound decoded by maws's built-in inflater") {
+		t.Errorf("maws disclosure does not name its inbound decoder: %q", got)
+	}
+	if got := compressionDisclosure(gws); !strings.Contains(got, "inbound decoded by the same codec") {
+		t.Errorf("codec disclosure implies another decoder: %q", got)
+	}
+	// An archived record without the field stays a separate exact profile
+	legacy := kp(compressionCell("maws-conn-klauspost"))
+	if compressionKey(legacy) == compressionKey(maws) {
+		t.Fatal("archived and current maws decoders share an exact profile")
+	}
+	exact, varying := buildRows([]CellSummary{{Cell: maws}, {Cell: legacy}})
+	if len(exact) != 2 || rowLabel(exact[0].cell, varying) == rowLabel(exact[1].cell, varying) {
+		t.Fatalf("archived and current decoders are indistinguishable: rows=%d varying=%v", len(exact), varying)
+	}
+}
+
 func TestCompressionRowsNameDifferentClients(t *testing.T) {
 	first := compressionCell("maws-conn")
 	second := compressionCell("maws-conn")

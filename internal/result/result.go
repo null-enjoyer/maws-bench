@@ -127,7 +127,9 @@ type ErrorSample struct {
 	Message string `json:"message"`
 }
 
-// DeflateSettings identifies a codec and its outbound compression policy
+// DeflateSettings identifies a codec and its outbound compression policy.
+// Inbound names a library's own inbound decoder. Empty means Codec decodes
+// inbound messages too, as in every record that predates the field.
 type DeflateSettings struct {
 	Codec            string `json:"codec"`
 	Version          string `json:"version"`
@@ -136,6 +138,7 @@ type DeflateSettings struct {
 	WindowBits       int    `json:"window_bits"`
 	ContextTakeover  bool   `json:"context_takeover"`
 	SkipIfNotSmaller bool   `json:"skip_if_not_smaller"`
+	Inbound          string `json:"inbound,omitempty"`
 }
 
 // CompressionProfile records the configured server and load-client codecs

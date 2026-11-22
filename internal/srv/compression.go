@@ -31,6 +31,7 @@ func mawsDeflate(useKlauspost bool) result.DeflateSettings {
 		s = klauspostDeflate(1)
 	}
 	s.SkipIfNotSmaller = true
+	s.Inbound = mawsInbound
 	return s
 }
 

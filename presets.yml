@@ -223,7 +223,8 @@ presets:
         payload: [ json, prose, random ]
         compression: [ deflate ]
 
-  # Optional klauspost cohort with no Engine or streaming rival
+  # Optional klauspost cohort with no Engine or streaming rival. maws
+  # compresses with klauspost and decodes with its built-in inflater
   # Launch: bench run --preset full-deflate-klauspost
   full-deflate-klauspost:
     base_epoll: maws-engine-klauspost

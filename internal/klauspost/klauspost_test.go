@@ -51,11 +51,7 @@ func TestFactoryRoundTrip(t *testing.T) {
 		for _, payload := range cases {
 			stream := deflate(t, payload, level)
 
-			fr := Factory{}.NewFlateReader()
-			if err := fr.Reset(bytes.NewReader(stream), nil); err != nil {
-				t.Fatalf("FlateReader.Reset: %v", err)
-			}
-			got := inflateAll(t, fr)
+			got := inflateAll(t, stdflate.NewReader(bytes.NewReader(stream)))
 			if !bytes.Equal(got, payload) {
 				t.Fatalf("level=%d: round-trip mismatch: got %d bytes, want %d", level, len(got), len(payload))
 			}

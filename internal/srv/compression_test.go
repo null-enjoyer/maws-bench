@@ -17,6 +17,24 @@ import (
 	kpflate "github.com/klauspost/compress/flate"
 )
 
+// maws records its own inbound decoder except in compatibility builds for a
+// core whose factory also decoded; peers decode with their configured codec
+func TestDeflateInboundDecoder(t *testing.T) {
+	for _, lib := range []string{"maws-conn", "maws-engine-klauspost", "maws-stream-klauspost", "gws", "gobwas"} {
+		a, err := Get(lib)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := ""
+		if strings.HasPrefix(lib, "maws") {
+			want = mawsInbound
+		}
+		if got := a.Caps().Deflate.Inbound; got != want {
+			t.Errorf("%s inbound = %q, want %q", lib, got, want)
+		}
+	}
+}
+
 func TestMAWSCompressionVariants(t *testing.T) {
 	for _, a := range []mawsConn{{}, {klauspost: true}} {
 		if got := a.up(Options{}).FlateFactory != nil; got != a.klauspost {

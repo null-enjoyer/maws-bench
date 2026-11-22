@@ -1,4 +1,5 @@
-// Package klauspost adapts klauspost/compress to maws.FlateFactory
+// Package klauspost adapts klauspost/compress to maws.FlateFactory. maws uses
+// it for outgoing messages and decodes incoming ones with its own inflater.
 package klauspost
 
 import (
@@ -16,14 +17,4 @@ var _ maws.FlateFactory = Factory{}
 // NewFlateWriter returns a writer that maws resets onto the message destination
 func (Factory) NewFlateWriter(level int) (maws.FlateWriter, error) {
 	return kpflate.NewWriter(io.Discard, level)
-}
-
-// NewFlateReader returns a reader that maws resets with the message and dictionary
-func (Factory) NewFlateReader() maws.FlateReader {
-	fr := kpflate.NewReader(nil)
-	r, ok := fr.(maws.FlateReader)
-	if !ok {
-		panic("klauspost: flate.NewReader did not return a maws.FlateReader (no dictionary-aware Reset)")
-	}
-	return r
 }
