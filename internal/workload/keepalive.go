@@ -11,7 +11,7 @@ import (
 )
 
 func keepAliveFrom(s *metric.KeepAliveSample, phase string) *result.ServerKeepAlive {
-	return &result.ServerKeepAlive{Phase: phase, Sampled: s.Sampled, Enabled: s.Enabled, Error: s.Error}
+	return &result.ServerKeepAlive{Phase: phase, Sampled: s.Sampled, Enabled: s.Enabled, Recovered: s.Recovered, Unresolved: s.Unresolved, Error: s.Error}
 }
 
 // keepAliveObserved prefers the window-start sample, when workload connections are open

@@ -24,7 +24,22 @@ func TestVerifyKeepAlive(t *testing.T) {
 		{"gws", "churn", result.KeepAliveDisabled, 0, 0, true},
 	} {
 		res := result.Result{KeepAliveObserved: &result.ServerKeepAlive{Sampled: tc.sampled, Enabled: tc.enabled}}
-		c := result.Cell{Lib: tc.lib, Workload: tc.workload, ServerTCPKeepAlive: tc.policy}
+		if err := verifyKeepAlive(result.Cell{Lib: tc.lib, Workload: tc.workload, ServerTCPKeepAlive: tc.policy}, &res); (err == nil) != tc.ok {
+			t.Fatalf("%+v: %v", tc, err)
+		}
+	}
+	for _, tc := range []struct {
+		policy                                  string
+		sampled, enabled, recovered, unresolved int
+		ok                                      bool
+	}{
+		{result.KeepAliveEnabled15s, 64, 60, 3, 1, true},
+		{result.KeepAliveEnabled15s, 64, 60, 3, 0, false},
+		{result.KeepAliveDisabled, 64, 0, 1, 0, false},
+		{result.KeepAliveDisabled, 64, 0, 0, 50, true},
+	} {
+		res := result.Result{KeepAliveObserved: &result.ServerKeepAlive{Sampled: tc.sampled, Enabled: tc.enabled, Recovered: tc.recovered, Unresolved: tc.unresolved}}
+		c := result.Cell{Lib: "gws", Workload: "churn", ServerTCPKeepAlive: tc.policy}
 		if err := verifyKeepAlive(c, &res); (err == nil) != tc.ok || res.KeepAliveObserved.Effective == "" {
 			t.Fatalf("%+v: err=%v effective=%q", tc, err, res.KeepAliveObserved.Effective)
 		}

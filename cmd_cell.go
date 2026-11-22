@@ -486,13 +486,19 @@ func verifyKeepAlive(c result.Cell, res *result.Result) error {
 		policy, expect = result.KeepAliveDisabled, false
 	}
 	observed.Effective = srv.EffectiveKeepAlive(c.Lib, policy)
+	// Off at first read is final for an off policy. An on policy forgives sockets
+	// that turned on at the recheck or vanished before it.
+	on, sampled := observed.Enabled+observed.Recovered, observed.Sampled
+	if expect {
+		sampled -= observed.Unresolved
+	}
 	want := 0
 	if expect {
-		want = observed.Sampled
+		want = sampled
 	}
-	if observed.Enabled != want {
+	if on != want {
 		return fmt.Errorf("server keepalive %s: %d of %d sampled accepted sockets have SO_KEEPALIVE, want %d",
-			observed.Effective, observed.Enabled, observed.Sampled, want)
+			observed.Effective, on, sampled, want)
 	}
 	return nil
 }

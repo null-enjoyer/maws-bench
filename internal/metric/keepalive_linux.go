@@ -8,11 +8,16 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 )
 
 const (
 	keepAliveSampleLimit = 64
 	keepAliveScanLimit   = 4096
+	// A socket can be seen between accept and the server's setsockopt, or its
+	// descriptor can be reused by a new accept. Off sockets are read again after
+	// this delay if the descriptor still names the same socket.
+	keepAliveRecheck = time.Millisecond
 )
 
 // SampleKeepAlive reads SO_KEEPALIVE from up to 64 connected TCP sockets of this
@@ -25,6 +30,11 @@ func SampleKeepAlive(excludePort int) KeepAliveSample {
 		return out
 	}
 	defer func() { _ = dir.Close() }()
+	type offSocket struct {
+		fd   int
+		link string
+	}
+	var off []offSocket
 	scanned := 0
 	for out.Sampled < keepAliveSampleLimit && scanned < keepAliveScanLimit {
 		names, err := dir.Readdirnames(256)
@@ -37,7 +47,8 @@ func SampleKeepAlive(excludePort int) KeepAliveSample {
 			if convErr != nil || fd == int(dir.Fd()) {
 				continue
 			}
-			if link, err := os.Readlink("/proc/self/fd/" + name); err != nil || !strings.HasPrefix(link, "socket:") {
+			link, err := os.Readlink("/proc/self/fd/" + name)
+			if err != nil || !strings.HasPrefix(link, "socket:") {
 				continue
 			}
 			enabled, ok := connectedTCPKeepAlive(fd, excludePort)
@@ -47,6 +58,8 @@ func SampleKeepAlive(excludePort int) KeepAliveSample {
 			out.Sampled++
 			if enabled {
 				out.Enabled++
+			} else {
+				off = append(off, offSocket{fd, link})
 			}
 		}
 		if err == io.EOF {
@@ -55,6 +68,18 @@ func SampleKeepAlive(excludePort int) KeepAliveSample {
 		if err != nil {
 			out.Error = err.Error()
 			break
+		}
+	}
+	if len(off) > 0 {
+		time.Sleep(keepAliveRecheck)
+		for _, s := range off {
+			if link, err := os.Readlink("/proc/self/fd/" + strconv.Itoa(s.fd)); err != nil || link != s.link {
+				out.Unresolved++
+				continue
+			}
+			if value, err := syscall.GetsockoptInt(s.fd, syscall.SOL_SOCKET, syscall.SO_KEEPALIVE); err == nil && value != 0 {
+				out.Recovered++
+			}
 		}
 	}
 	return out
