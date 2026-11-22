@@ -423,3 +423,19 @@ func writeProcessFixture(t *testing.T, root string, start uint64) {
 		}
 	}
 }
+
+func TestParseCPUTicks(t *testing.T) {
+	data := "cpu  10 1 20 300 4 5 6 0 0 0\ncpu0 5 0 10 150 2 2 3 0 0 0\ncpu1 5 1 10 150 2 3 3 0 0 0\nintr 1 2\nsoftirq 9 9\n"
+	ticks, err := parseCPUTicks([]byte(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ticks) != 3 || ticks["cpu"][6] != 6 || ticks["cpu1"][1] != 1 || len(ticks["cpu0"]) != len(CPUTickFields) {
+		t.Fatalf("ticks = %v", ticks)
+	}
+	for _, bad := range []string{"cpu0 1 2 3\n", "cpu0 1 2 3 4 5 6 7\n", "intr 1\n", "cpu 1 2 3 4 5 x 7 8\n"} {
+		if _, err := parseCPUTicks([]byte(bad)); err == nil {
+			t.Fatalf("accepted %q", bad)
+		}
+	}
+}

@@ -25,3 +25,8 @@ func (s *Sampler) Sample(processes []Process, _ bool) Sample {
 	out.CollectionNS = time.Since(started).Nanoseconds()
 	return out
 }
+
+// KernelCPUAccounting is unavailable outside Linux
+func KernelCPUAccounting() map[string]string {
+	return map[string]string{"error": "kernel CPU accounting requires linux"}
+}

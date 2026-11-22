@@ -4,6 +4,7 @@ package diagnostics
 
 import (
 	"bytes"
+	"compress/gzip"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -122,6 +123,13 @@ func (s *Sampler) readHost(out *Sample) {
 		}
 		out.Errors = append(out.Errors, failures...)
 	}
+	if data, err := readProcFile(filepath.Join(s.procRoot, "stat")); err != nil {
+		out.Errors = append(out.Errors, readError("stat", err))
+	} else if ticks, err := parseCPUTicks(data); err != nil {
+		out.Errors = append(out.Errors, readError("stat", err))
+	} else {
+		out.Host.CPUTicks = ticks
+	}
 	if data, err := readProcFile(filepath.Join(s.procRoot, "net/dev")); err != nil {
 		out.Errors = append(out.Errors, readError("net/dev", err))
 	} else if value, err := parseLoopbackDropped(data); err != nil {
@@ -183,6 +191,63 @@ func parseCounterTable(data []byte, group string, names []string) (map[string]ui
 		return values, failures
 	}
 	return values, []ReadError{{Source: group, Status: "missing", Error: "counter table unavailable"}}
+}
+
+func parseCPUTicks(data []byte) (map[string][]uint64, error) {
+	out := make(map[string][]uint64)
+	for _, line := range strings.Split(string(data), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) == 0 || !strings.HasPrefix(fields[0], "cpu") {
+			continue
+		}
+		if len(fields) < 1+len(CPUTickFields) {
+			return nil, fmt.Errorf("short %s line", fields[0])
+		}
+		values := make([]uint64, len(CPUTickFields))
+		for i := range values {
+			value, err := strconv.ParseUint(fields[1+i], 10, 64)
+			if err != nil {
+				return nil, fmt.Errorf("%s field %d: %w", fields[0], i+1, err)
+			}
+			values[i] = value
+		}
+		out[fields[0]] = values
+	}
+	if _, ok := out["cpu"]; !ok {
+		return nil, errors.New("aggregate cpu line missing")
+	}
+	return out, nil
+}
+
+// KernelCPUAccounting reports CPU time accounting options from /proc/config.gz.
+// With CONFIG_IRQ_TIME_ACCOUNTING=y process CPU excludes softirq and hardirq time.
+func KernelCPUAccounting() map[string]string {
+	out := map[string]string{}
+	f, err := os.Open("/proc/config.gz")
+	if err != nil {
+		out["error"] = err.Error()
+		return out
+	}
+	defer func() { _ = f.Close() }()
+	z, err := gzip.NewReader(f)
+	if err != nil {
+		out["error"] = err.Error()
+		return out
+	}
+	data, err := io.ReadAll(io.LimitReader(z, 16<<20))
+	if err != nil {
+		out["error"] = err.Error()
+		return out
+	}
+	for _, name := range []string{"CONFIG_IRQ_TIME_ACCOUNTING", "CONFIG_VIRT_CPU_ACCOUNTING_GEN", "CONFIG_TICK_CPU_ACCOUNTING"} {
+		out[name] = "not set"
+		for _, line := range strings.Split(string(data), "\n") {
+			if value, ok := strings.CutPrefix(line, name+"="); ok {
+				out[name] = value
+			}
+		}
+	}
+	return out
 }
 
 func parseLoopbackDropped(data []byte) (uint64, error) {

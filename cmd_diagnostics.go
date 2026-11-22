@@ -87,7 +87,10 @@ func openRunDiagnostics(path string, enabled bool) *runDiagnostics {
 			TickUnit            string             `json:"cpu_tick_unit"`
 			ClockTicksPerSecond *uint64            `json:"clock_ticks_per_second,omitempty"`
 			ClockTicksAvailable bool               `json:"clock_ticks_available"`
-		}{Type: "diagnostics_start", Timestamp: time.Now().UTC(), Config: config, TickUnit: "ticks", ClockTicksAvailable: ok}
+			CPUTickFields       []string           `json:"cpu_tick_fields"`
+			KernelCPUAccounting map[string]string  `json:"kernel_cpu_accounting"`
+		}{Type: "diagnostics_start", Timestamp: time.Now().UTC(), Config: config, TickUnit: "ticks", ClockTicksAvailable: ok,
+			CPUTickFields: diagnostics.CPUTickFields, KernelCPUAccounting: diagnostics.KernelCPUAccounting()}
 		if ok {
 			metadata.ClockTicksPerSecond = &ticks
 		}

@@ -19,7 +19,13 @@ type ReadError struct {
 type HostSample struct {
 	Counters map[string]uint64 `json:"counters"`
 	Gauges   map[string]uint64 `json:"gauges"`
+	// CPUTicks holds /proc/stat "cpu" and "cpuN" ticks in CPUTickFields order.
+	// They are host-wide, include softirq and every process, and belong to no child.
+	CPUTicks map[string][]uint64 `json:"cpu_ticks,omitempty"`
 }
+
+// CPUTickFields names the CPUTicks columns
+var CPUTickFields = []string{"user", "nice", "system", "idle", "iowait", "irq", "softirq", "steal"}
 
 // ProcessSample anchors metrics to the child's first observed start time
 type ProcessSample struct {
