@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -54,7 +55,7 @@ func TestDiscoverKeepsPhysicalCoresTogether(t *testing.T) {
 
 func TestExplicitPlacement(t *testing.T) {
 	root := fakeTopology(t)
-	server, load, err := explicit(root, "20-23,4-7", "8-15,24-31")
+	server, load, err := explicit(root, "", "20-23,4-7", "8-15,24-31")
 	if err != nil || server != "4-7,20-23" || load != "8-15,24-31" {
 		t.Fatalf("valid placement: %q %q %v", server, load, err)
 	}
@@ -64,8 +65,14 @@ func TestExplicitPlacement(t *testing.T) {
 		{"", "8-15,24-31"},                // empty
 		{"4-7,20-23", "8-15,24-31,40,56"}, // offline
 	} {
-		if _, _, err := explicit(root, tc.server, tc.load); err == nil {
+		if _, _, err := explicit(root, "", tc.server, tc.load); err == nil {
 			t.Fatalf("accepted %+v", tc)
 		}
+	}
+	if _, _, err := explicit(root, "0-7,16-23", "4-7,20-23", "8-15,24-31"); err == nil || !strings.Contains(err.Error(), "cgroup") {
+		t.Fatalf("CPU outside the cgroup cpuset: %v", err)
+	}
+	if _, _, err := explicit(root, "0-31", "4-7,20-23", "8-15,24-31"); err != nil {
+		t.Fatal(err)
 	}
 }

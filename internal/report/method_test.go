@@ -155,3 +155,85 @@ func TestPlacementSeparatesRowsAndKeepsHistoricalKey(t *testing.T) {
 		t.Fatalf("indistinguishable placement labels: %v", labels)
 	}
 }
+
+// placedOutputCells mirrors the mixed2 archive: one echo method, placed and unplaced runs
+func placedOutputCells() []CellSummary {
+	var out []CellSummary
+	for _, lib := range []string{"fib", "gws"} {
+		for _, placed := range []bool{false, true} {
+			c := result.Cell{Lib: lib, Workload: "echo", Payload: "random", Size: 1024, Conns: 10000, EchoClient: "small-buffered", EchoLoadLibrary: "gorilla"}
+			rate := 1161.0
+			if placed {
+				c.Placement = &result.Placement{Policy: result.PlacementExplicit, ServerCPUs: "4-7,20-23", LoadCPUs: "8-15,24-31", ServerGOMAXPROCS: 8, LoadGOMAXPROCS: 16}
+				rate = 290
+			}
+			out = append(out, CellSummary{Cell: c, Reps: 3, Status: "ok", Metrics: map[string]stat.Summary{
+				"mean_ns": {Median: 10}, "mb_per_sec": {Median: rate, CILo: rate, CIHi: rate}, "msgs_per_sec": {Median: rate, CILo: rate, CIHi: rate},
+				"b_per_op": {Median: 1}, "allocs_per_op": {Median: 1},
+			}})
+		}
+	}
+	return out
+}
+
+func TestPlacementKeepsReportOutputsSeparate(t *testing.T) {
+	summaries := placedOutputCells()
+	if wv := projectWorkload("echo", summaries); !wv.MixedMethods {
+		t.Fatal("placed and unplaced rows share overview curves")
+	}
+	dir := t.TempDir()
+	bench := filepath.Join(dir, "benchmarks.txt")
+	if err := writeBenchmarks(bench, summaries, Env{}, 32); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(bench)
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := map[string]bool{}
+	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+		if name, _, ok := strings.Cut(line, "\t"); ok && strings.HasPrefix(name, "Benchmark") {
+			if names[name] {
+				t.Fatalf("benchstat pools %s", name)
+			}
+			names[name] = true
+			if strings.Contains(name, "placement=") != strings.HasSuffix(name, "-8") {
+				t.Fatalf("GOMAXPROCS suffix does not follow placement: %s", name)
+			}
+		}
+	}
+	if len(names) != 4 {
+		t.Fatalf("benchmark names: %v", names)
+	}
+	csvPath := filepath.Join(dir, "summary.csv")
+	if err := writeSummaryCSV(csvPath, summaries); err != nil {
+		t.Fatal(err)
+	}
+	csvData, err := os.ReadFile(csvPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(strings.SplitN(string(csvData), "\n", 2)[0], ",placement,") || !strings.Contains(string(csvData), "server=4-7") {
+		t.Fatal("summary.csv omits placement")
+	}
+}
+
+func TestRegressListsUnmatchedPlacement(t *testing.T) {
+	write := func(summaries []CellSummary) string {
+		path := filepath.Join(t.TempDir(), "summary.json")
+		if err := writeSummaryJSON(path, summaries); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	all := placedOutputCells()
+	unplaced := []CellSummary{all[0], all[2]}
+	regressed, msg, err := Regress(write(unplaced), write(all), 5)
+	if err != nil || regressed || !strings.Contains(msg, "among 2 comparable cells") || !strings.Contains(msg, "NOT COMPARED: 2 current cells") || !strings.Contains(msg, "server=4-7") {
+		t.Fatalf("%v %s %v", regressed, msg, err)
+	}
+	regressed, msg, err = Regress(write(unplaced), write([]CellSummary{all[1], all[3]}), 5)
+	if err != nil || regressed || !strings.Contains(msg, "no comparable cells") || !strings.Contains(msg, "NOT COMPARED: 2") {
+		t.Fatalf("%v %s %v", regressed, msg, err)
+	}
+}

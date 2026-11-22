@@ -131,7 +131,7 @@ func placementAxis(c result.Cell) string {
 func placementLabel(c result.Cell) string {
 	p := c.Placement
 	if p == nil {
-		return "inherited placement"
+		return "placement not recorded"
 	}
 	return fmt.Sprintf("server cpus %s (GOMAXPROCS %d), load cpus %s (GOMAXPROCS %d)", p.ServerCPUs, p.ServerGOMAXPROCS, p.LoadCPUs, p.LoadGOMAXPROCS)
 }

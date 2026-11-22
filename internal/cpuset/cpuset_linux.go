@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 )
 
 // Allowed returns the calling process leader's permitted CPUs
@@ -99,10 +100,38 @@ func discover(root, allowedList string) Placement {
 // physical cores and returns them in canonical form. The caller's own affinity
 // does not constrain them, so the orchestrator may run elsewhere.
 func Explicit(server, load string) (string, string, error) {
-	return explicit("/sys/devices/system/cpu", server, load)
+	return explicit("/sys/devices/system/cpu", cgroupCPUs(), server, load)
 }
 
-func explicit(root, serverList, loadList string) (string, string, error) {
+// cgroupCPUs returns this process's cgroup v2 effective cpuset, empty when unknown
+func cgroupCPUs() string {
+	data, err := os.ReadFile("/proc/self/cgroup")
+	if err != nil {
+		return ""
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		if path, found := strings.CutPrefix(line, "0::"); found {
+			for dir := filepath.Join("/sys/fs/cgroup", path); ; dir = filepath.Dir(dir) {
+				if cpus, err := os.ReadFile(filepath.Join(dir, "cpuset.cpus.effective")); err == nil {
+					return strings.TrimSpace(string(cpus))
+				}
+				if dir == "/sys/fs/cgroup" || dir == "/" {
+					return ""
+				}
+			}
+		}
+	}
+	return ""
+}
+
+func explicit(root, cgroupList, serverList, loadList string) (string, string, error) {
+	var permitted []int
+	if cgroupList != "" {
+		var err error
+		if permitted, err = Parse(cgroupList); err != nil {
+			return "", "", fmt.Errorf("cgroup cpuset: %w", err)
+		}
+	}
 	data, err := os.ReadFile(filepath.Join(root, "online"))
 	if err != nil {
 		return "", "", err
@@ -119,6 +148,9 @@ func explicit(root, serverList, loadList string) (string, string, error) {
 		for _, cpu := range cpus {
 			if !slices.Contains(online, cpu) {
 				return nil, fmt.Errorf("%s CPU %d is offline", role, cpu)
+			}
+			if permitted != nil && !slices.Contains(permitted, cpu) {
+				return nil, fmt.Errorf("%s CPU %d is outside this cgroup's cpuset %s", role, cpu, cgroupList)
 			}
 			data, err := os.ReadFile(filepath.Join(root, "cpu"+strconv.Itoa(cpu), "topology/thread_siblings_list"))
 			if err != nil {

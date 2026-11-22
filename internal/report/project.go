@@ -385,7 +385,7 @@ func projectWorkload(wl string, subs []CellSummary) WorkloadView {
 	notes := append([]string{}, workloadNotes(wl)...)
 	notes = append(notes, accountingNotes(wl, subs)...)
 	notes = append(notes, compressionNotes(subs)...)
-	mixedMethods := varying["engine_method"] || varying["echo_method"] || varying["churn_method"]
+	mixedMethods := varying["engine_method"] || varying["echo_method"] || varying["churn_method"] || varying["placement"]
 	if mixedMethods {
 		notes = append(notes, "Multiple benchmark methods are present. Compare the individual rows for each method.")
 	}

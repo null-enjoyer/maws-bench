@@ -48,9 +48,11 @@ func Regress(baselinePath, summaryPath string, throughputDropPct float64) (regre
 	var found []finding
 	comparableCells := 0
 
+	var unmatched []string
 	for _, c := range cur {
 		b, ok := baseByKey[cellKey(c.Cell)]
 		if !ok {
+			unmatched = append(unmatched, cellDesc(c.Cell)+methodSuffix(c.Cell))
 			continue
 		}
 		comparableCells++
@@ -77,14 +79,18 @@ func Regress(baselinePath, summaryPath string, throughputDropPct float64) (regre
 		}
 	}
 
+	skipped := unmatchedNote(unmatched)
 	if comparableCells == 0 {
-		return false, "no comparable cells (configuration identities do not overlap)", nil
+		return false, "no comparable cells (configuration identities do not overlap)" + skipped, nil
 	}
 	if len(found) == 0 {
-		return false, fmt.Sprintf("no regressions (threshold %.1f%% + disjoint CIs)", throughputDropPct), nil
+		return false, fmt.Sprintf("no regressions among %d comparable cells (threshold %.1f%% + disjoint CIs)", comparableCells, throughputDropPct) + skipped, nil
 	}
 
 	var b strings.Builder
+	if skipped != "" {
+		fmt.Fprintf(&b, "%s\n\n", strings.TrimPrefix(skipped, "\n"))
+	}
 	fmt.Fprintf(&b, "REGRESSIONS: %d (threshold %.1f%% drop + disjoint CIs)\n\n", len(found), throughputDropPct)
 	fmt.Fprintf(&b, "%-44s %-13s %12s %12s %8s  %s\n",
 		"cell", "metric", "baseline", "new", "drop", "CI (new.hi < base.lo)")
@@ -125,4 +131,37 @@ func truncate(s string, n int) string {
 		return s
 	}
 	return s[:n-1] + "…"
+}
+
+// unmatchedNote lists current cells with no baseline of the same identity, so a
+// method change never reads as a clean comparison
+func unmatchedNote(cells []string) string {
+	if len(cells) == 0 {
+		return ""
+	}
+	const shown = 20
+	var b strings.Builder
+	fmt.Fprintf(&b, "\nNOT COMPARED: %d current cells have no baseline with the same identity:", len(cells))
+	for i, cell := range cells {
+		if i == shown {
+			fmt.Fprintf(&b, "\n  ... %d more", len(cells)-shown)
+			break
+		}
+		b.WriteString("\n  " + cell)
+	}
+	return b.String()
+}
+
+// methodSuffix names the method axes that cellDesc omits
+func methodSuffix(c result.Cell) string {
+	var parts []string
+	for _, m := range []string{engineMethod(c), echoMethod(c), placementMethod(c)} {
+		if m != "" {
+			parts = append(parts, m)
+		}
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return " [" + strings.Join(parts, "; ") + "]"
 }

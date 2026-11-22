@@ -3,6 +3,8 @@ package report
 import (
 	"os"
 	"strings"
+
+	"github.com/null-enjoyer/maws-bench/internal/result"
 )
 
 // writeBenchmarks emits OK echo cells (with all four required metrics) in Go's textual
@@ -37,7 +39,7 @@ func writeBenchmarks(path string, summaries []CellSummary, env Env, gomaxprocs i
 		// benchstat still parses the line.
 		name := "BenchmarkEcho/" + s.Cell.Lib + "/" + s.Cell.Payload + "/" +
 			sizeLabel(s.Cell.Size) + "/c" + itoa(s.Cell.Conns) + "/" +
-			compressionBenchmarkAxis(s.Cell) + echoAxis(s.Cell) + engineAxis(s.Cell) + procSuffix(gomaxprocs)
+			compressionBenchmarkAxis(s.Cell) + echoAxis(s.Cell) + engineAxis(s.Cell) + placementAxis(s.Cell) + procSuffix(benchmarkProcs(s.Cell, gomaxprocs))
 		b.WriteString(name)
 		b.WriteString("\t")
 		b.WriteString(itoa(s.Reps))
@@ -69,6 +71,14 @@ func compressAxis(compress bool) string {
 		return "deflate"
 	}
 	return "raw"
+}
+
+// benchmarkProcs prefers the placed server's GOMAXPROCS over the orchestrator's
+func benchmarkProcs(c result.Cell, gomaxprocs int) int {
+	if c.Placement != nil {
+		return c.Placement.ServerGOMAXPROCS
+	}
+	return gomaxprocs
 }
 
 // procSuffix returns the "-N" GOMAXPROCS suffix Go benchmark names carry, empty when unknown
