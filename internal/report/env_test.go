@@ -16,6 +16,9 @@ import (
 func TestInspectExecutableNeedsNoCheckout(t *testing.T) {
 	built := filepath.Join(t.TempDir(), "bench-built")
 	cmd := exec.Command("python3", "../../scripts/build.py", "--output", built)
+	if testBuildFlags != "" {
+		cmd.Env = append(os.Environ(), "GOFLAGS="+strings.TrimSpace(os.Getenv("GOFLAGS")+" "+testBuildFlags))
+	}
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("build benchmark executable: %v\n%s", err, out)
 	}

@@ -26,6 +26,7 @@ func Regress(baselinePath, summaryPath string, throughputDropPct float64) (regre
 	}
 
 	baseByKey := make(map[string]CellSummary, len(base))
+	baseWithoutInbound := make(map[string]bool, len(base))
 	for _, c := range base {
 		if c.Cell.Workload == "churn" && !c.Cell.ChurnMethod.Complete() {
 			continue
@@ -36,6 +37,7 @@ func Regress(baselinePath, summaryPath string, throughputDropPct float64) (regre
 			continue
 		}
 		baseByKey[cellKey(c.Cell)] = c
+		baseWithoutInbound[cellKey(withoutInbound(c.Cell))] = true
 	}
 
 	type finding struct {
@@ -52,7 +54,11 @@ func Regress(baselinePath, summaryPath string, throughputDropPct float64) (regre
 	for _, c := range cur {
 		b, ok := baseByKey[cellKey(c.Cell)]
 		if !ok {
-			unmatched = append(unmatched, cellDesc(c.Cell)+methodSuffix(c.Cell))
+			desc := cellDesc(c.Cell) + methodSuffix(c.Cell)
+			if baseWithoutInbound[cellKey(withoutInbound(c.Cell))] {
+				desc += " (inbound deflate decoder differs)"
+			}
+			unmatched = append(unmatched, desc)
 			continue
 		}
 		comparableCells++
@@ -101,6 +107,16 @@ func Regress(baselinePath, summaryPath string, throughputDropPct float64) (regre
 			ftoa(f.newHi, 2), ftoa(f.oldLo, 2))
 	}
 	return true, b.String(), nil
+}
+
+// withoutInbound drops the inbound decoder from a cell's compression profile
+func withoutInbound(c result.Cell) result.Cell {
+	if c.Compression != nil {
+		p := *c.Compression
+		p.Server.Inbound, p.Client.Inbound = "", ""
+		c.Compression = &p
+	}
+	return c
 }
 
 // loadSummaries reads a summary.json file into CellSummaries

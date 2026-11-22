@@ -144,6 +144,27 @@ func TestCompressionInboundDecoderIsStackNotCohort(t *testing.T) {
 	}
 }
 
+func TestRegressNamesInboundDecoderExclusions(t *testing.T) {
+	archived := compressionCell("maws-conn")
+	current := compressionCell("maws-conn")
+	current.Compression.Server.Inbound = "maws"
+	summary := func(c result.Cell) CellSummary {
+		return CellSummary{Cell: c, Reps: 3, Status: "ok", Metrics: map[string]stat.Summary{"mb_per_sec": {Median: 100}}}
+	}
+	dir := t.TempDir()
+	basePath, currentPath := filepath.Join(dir, "base.json"), filepath.Join(dir, "current.json")
+	if err := writeSummaryJSON(basePath, []CellSummary{summary(archived)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeSummaryJSON(currentPath, []CellSummary{summary(current)}); err != nil {
+		t.Fatal(err)
+	}
+	regressed, message, err := Regress(basePath, currentPath, 10)
+	if err != nil || regressed || !strings.Contains(message, "(inbound deflate decoder differs)") {
+		t.Fatalf("exclusion not reported: %v %q %v", regressed, message, err)
+	}
+}
+
 func TestCompressionRowsNameDifferentClients(t *testing.T) {
 	first := compressionCell("maws-conn")
 	second := compressionCell("maws-conn")
