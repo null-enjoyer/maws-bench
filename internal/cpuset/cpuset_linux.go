@@ -94,3 +94,60 @@ func discover(root, allowedList string) Placement {
 	p.Serve, p.Load = Format(serve), Format(load)
 	return p
 }
+
+// Explicit validates disjoint server and load CPU lists made of whole online
+// physical cores and returns them in canonical form. The caller's own affinity
+// does not constrain them, so the orchestrator may run elsewhere.
+func Explicit(server, load string) (string, string, error) {
+	return explicit("/sys/devices/system/cpu", server, load)
+}
+
+func explicit(root, serverList, loadList string) (string, string, error) {
+	data, err := os.ReadFile(filepath.Join(root, "online"))
+	if err != nil {
+		return "", "", err
+	}
+	online, err := Parse(string(data))
+	if err != nil {
+		return "", "", err
+	}
+	check := func(role, list string) ([]int, error) {
+		cpus, err := Parse(list)
+		if err != nil {
+			return nil, fmt.Errorf("%s CPUs: %w", role, err)
+		}
+		for _, cpu := range cpus {
+			if !slices.Contains(online, cpu) {
+				return nil, fmt.Errorf("%s CPU %d is offline", role, cpu)
+			}
+			data, err := os.ReadFile(filepath.Join(root, "cpu"+strconv.Itoa(cpu), "topology/thread_siblings_list"))
+			if err != nil {
+				return nil, err
+			}
+			siblings, err := Parse(string(data))
+			if err != nil {
+				return nil, err
+			}
+			for _, sibling := range siblings {
+				if !slices.Contains(cpus, sibling) {
+					return nil, fmt.Errorf("%s CPUs %s split physical core %s; include every SMT sibling", role, Format(cpus), Format(siblings))
+				}
+			}
+		}
+		return cpus, nil
+	}
+	server, err := check("server", serverList)
+	if err != nil {
+		return "", "", err
+	}
+	load, err := check("load", loadList)
+	if err != nil {
+		return "", "", err
+	}
+	for _, cpu := range server {
+		if slices.Contains(load, cpu) {
+			return "", "", fmt.Errorf("server and load CPUs overlap at CPU %d", cpu)
+		}
+	}
+	return Format(server), Format(load), nil
+}

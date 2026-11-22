@@ -68,7 +68,7 @@ func runCell(self string, c result.Cell, p workload.Params, rep int, diagnostics
 	if c.Compress {
 		serveArgs = append(serveArgs, "--compress")
 	}
-	scmd := childCommand(pin, "serve", self, serveArgs)
+	scmd := childCommand(pin, c.Placement, "serve", self, serveArgs)
 	serveStderr := &childStderr{}
 	scmd.Stderr = serveStderr
 	sout, err := scmd.StdoutPipe()
@@ -146,7 +146,7 @@ func runCell(self string, c result.Cell, p workload.Params, rep int, diagnostics
 	if c.Pacing != "" {
 		loadArgs = append(loadArgs, "--pacing", c.Pacing)
 	}
-	lcmd := childCommand(pin, "load", self, loadArgs)
+	lcmd := childCommand(pin, c.Placement, "load", self, loadArgs)
 	loadStderr := &childStderr{}
 	lcmd.Stderr = loadStderr
 	phasePipe, err := attachLoadPhases(lcmd, observations)
@@ -219,6 +219,13 @@ func runCell(self string, c result.Cell, p workload.Params, rep int, diagnostics
 	}
 	if c.ChurnMethod != nil && !reflect.DeepEqual(c.ChurnMethod, res.ChurnMethod) {
 		return result.Result{}, fmt.Errorf("load reported churn method %+v, planned %+v", res.ChurnMethod, c.ChurnMethod)
+	}
+	if err := verifyPlacement(c.Placement, res); err != nil {
+		observations.event("placement_mismatch", "", err.Error())
+		res.Cell = c
+		res.Status = result.Fail
+		res.Reason = appendReason(res.Reason, err.Error())
+		return res, err
 	}
 	// Stamp the effective (pinned-stamped) cell for the manual `bench cell` path;
 	// `bench run` overwrites Cell with its own plan cell
@@ -383,6 +390,10 @@ func cmdCell(args []string) error {
 	targetConns := fs.Int("target-conns", 0, "idle ramp target")
 	loadCl := fs.String("load-client", "gorilla", "load-generator client: gorilla (default) or maws (dogfood maws.Dialer; not a fair baseline)")
 	pin := fs.Bool("pin", false, "pin serve/load to disjoint CPU halves via taskset (latency cells only)")
+	serverCPUs := fs.String("server-cpus", "", "server child CPU list of whole physical cores (with --load-cpus; any workload)")
+	loadCPUs := fs.String("load-cpus", "", "load child CPU list of whole physical cores, disjoint from --server-cpus")
+	serverProcs := fs.Int("server-gomaxprocs", 0, "server child GOMAXPROCS with explicit placement (0 = server CPU count)")
+	loadProcs := fs.Int("load-gomaxprocs", 0, "load child GOMAXPROCS with explicit placement (0 = load CPU count)")
 	pacing := fs.String("pacing", "", "latency arrival pattern: spread (default; staggered) or batch (synchronized burst)")
 	diagnosticsPath := fs.String("diagnostics-file", "", "optional capped diagnostics JSONL file (disabled when empty)")
 	var methodFlags methodSpec
@@ -402,6 +413,10 @@ func cmdCell(args []string) error {
 	if err := validateLoadClient(*loadCl); err != nil {
 		return err
 	}
+	placement, err := explicitPlacement(*serverCPUs, *loadCPUs, *serverProcs, *loadProcs, *pin)
+	if err != nil {
+		return err
+	}
 	loadClientFlag = *loadCl
 	pinCPU = *pin
 	self, err := os.Executable()
@@ -415,7 +430,7 @@ func cmdCell(args []string) error {
 		pace = workload.NormalizePacing(*pacing)
 	}
 	c := result.Cell{Lib: *lib, Workload: *wl, Payload: *pl, Size: *size,
-		Conns: *conns, Rate: *rate, Compress: *compress, Pacing: pace}
+		Conns: *conns, Rate: *rate, Compress: *compress, Pacing: pace, Placement: placement}
 	if err := method.apply(&c, *loadCl); err != nil {
 		return err
 	}

@@ -58,3 +58,16 @@ func (m *ChurnMethod) Complete() bool {
 	return m != nil && m.Version > 0 && (m.Timing == ChurnAdmissionWindow || m.Timing == ChurnReadyWorkers) &&
 		m.Client != "" && m.WarmupNs != nil && *m.WarmupNs >= 0 && m.DurationNs != nil && *m.DurationNs > 0
 }
+
+// PlacementExplicit applies each CPU list to its own child before exec.
+const PlacementExplicit = "explicit-physical-cores-v1"
+
+// Placement records requested per-process CPU affinity and GOMAXPROCS. Nil means
+// the children inherited the orchestrator's affinity and environment.
+type Placement struct {
+	Policy           string `json:"policy"`
+	ServerCPUs       string `json:"server_cpus"`
+	LoadCPUs         string `json:"load_cpus"`
+	ServerGOMAXPROCS int    `json:"server_gomaxprocs"`
+	LoadGOMAXPROCS   int    `json:"load_gomaxprocs"`
+}

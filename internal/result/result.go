@@ -183,6 +183,7 @@ type Cell struct {
 	Pacing           string              `json:"pacing,omitempty"`      // open-loop arrival pattern (latency): "spread" (default) or "batch"; empty for workloads without pacing
 	Pinned           bool                `json:"pinned,omitempty"`      // serve/load CPU-pinned to disjoint physical-core groups; in the cell key so pinned never merges with unpinned
 	Compression      *CompressionProfile `json:"compression,omitempty"` // nil when codec provenance is unavailable
+	Placement        *Placement          `json:"placement,omitempty"`   // nil when children inherited the orchestrator's CPUs
 }
 
 // Result is one measured benchmark run for a Cell

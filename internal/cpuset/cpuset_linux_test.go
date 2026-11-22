@@ -9,7 +9,9 @@ import (
 	"testing"
 )
 
-func TestDiscoverKeepsPhysicalCoresTogether(t *testing.T) {
+// fakeTopology writes 32 CPUs with siblings N and N+16
+func fakeTopology(t *testing.T) string {
+	t.Helper()
 	root := t.TempDir()
 	if err := os.WriteFile(filepath.Join(root, "online"), []byte("0-31"), 0600); err != nil {
 		t.Fatal(err)
@@ -24,6 +26,11 @@ func TestDiscoverKeepsPhysicalCoresTogether(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	return root
+}
+
+func TestDiscoverKeepsPhysicalCoresTogether(t *testing.T) {
+	root := fakeTopology(t)
 	for _, tc := range []struct{ allowed, serve, load string }{
 		{"0-31", "0-7,16-23", "8-15,24-31"},
 		{"2-5,18-21", "2-3,18-19", "4-5,20-21"},
@@ -42,5 +49,23 @@ func TestDiscoverKeepsPhysicalCoresTogether(t *testing.T) {
 	}
 	if p := discover(root, "0-31"); p.Unavailable == "" || p.Serve != "" {
 		t.Fatalf("unknown topology claimed isolation: %+v", p)
+	}
+}
+
+func TestExplicitPlacement(t *testing.T) {
+	root := fakeTopology(t)
+	server, load, err := explicit(root, "20-23,4-7", "8-15,24-31")
+	if err != nil || server != "4-7,20-23" || load != "8-15,24-31" {
+		t.Fatalf("valid placement: %q %q %v", server, load, err)
+	}
+	for _, tc := range []struct{ server, load string }{
+		{"4-7", "8-15,24-31"},             // split SMT siblings
+		{"4-7,20-23", "7,23,8-15,24-31"},  // overlap
+		{"", "8-15,24-31"},                // empty
+		{"4-7,20-23", "8-15,24-31,40,56"}, // offline
+	} {
+		if _, _, err := explicit(root, tc.server, tc.load); err == nil {
+			t.Fatalf("accepted %+v", tc)
+		}
 	}
 }

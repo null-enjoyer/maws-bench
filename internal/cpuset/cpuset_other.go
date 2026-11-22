@@ -11,3 +11,8 @@ func Allowed() (string, error) { return "", fmt.Errorf("CPU affinity observation
 func Discover() Placement {
 	return Placement{Policy: "unavailable", Unavailable: "physical CPU placement requires Linux"}
 }
+
+// Explicit reports that explicit placement requires Linux
+func Explicit(server, load string) (string, string, error) {
+	return "", "", fmt.Errorf("explicit CPU placement requires Linux")
+}

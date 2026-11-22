@@ -115,3 +115,23 @@ func (m archivedMethods) recover(c *result.Cell, asymmetry []string) {
 		c.EchoClient = "prototype," + strings.Join(flags, ",")
 	}
 }
+
+func placementMethod(c result.Cell) string {
+	p := c.Placement
+	if p == nil {
+		return ""
+	}
+	return fmt.Sprintf("%s,server=%s,load=%s,procs=%d/%d", p.Policy, p.ServerCPUs, p.LoadCPUs, p.ServerGOMAXPROCS, p.LoadGOMAXPROCS)
+}
+
+func placementAxis(c result.Cell) string {
+	return methodAxis("placement", placementMethod(c))
+}
+
+func placementLabel(c result.Cell) string {
+	p := c.Placement
+	if p == nil {
+		return "inherited placement"
+	}
+	return fmt.Sprintf("server cpus %s (GOMAXPROCS %d), load cpus %s (GOMAXPROCS %d)", p.ServerCPUs, p.ServerGOMAXPROCS, p.LoadCPUs, p.LoadGOMAXPROCS)
+}

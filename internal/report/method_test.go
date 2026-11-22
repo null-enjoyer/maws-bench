@@ -132,3 +132,26 @@ func TestArchivedNativeMethodRemainsReadable(t *testing.T) {
 		t.Fatal(labels)
 	}
 }
+
+func TestPlacementSeparatesRowsAndKeepsHistoricalKey(t *testing.T) {
+	old := result.Cell{Lib: "fib", Workload: "echo", Size: 1024}
+	placed := old
+	placed.Placement = &result.Placement{Policy: result.PlacementExplicit, ServerCPUs: "4-7,20-23", LoadCPUs: "8-15,24-31", ServerGOMAXPROCS: 8, LoadGOMAXPROCS: 16}
+	other := old
+	other.Placement = &result.Placement{Policy: result.PlacementExplicit, ServerCPUs: "4-5,20-21", LoadCPUs: "8-15,24-31", ServerGOMAXPROCS: 4, LoadGOMAXPROCS: 16}
+	if cellKey(old) != cellKey(result.Cell{Lib: "fib", Workload: "echo", Size: 1024}) || strings.Contains(cellKey(old), "placement") {
+		t.Fatalf("historical key changed: %s", cellKey(old))
+	}
+	summaries := aggregate([]result.Result{{Cell: old}, {Cell: placed}, {Cell: other}})
+	rows, varying := buildRows(summaries)
+	if len(summaries) != 3 || len(rows) != 3 || !varying["placement"] {
+		t.Fatalf("merged placements: %d summaries, %d rows, %v", len(summaries), len(rows), varying)
+	}
+	labels := map[string]bool{}
+	for _, row := range rows {
+		labels[rowLabel(row.cell, varying)] = true
+	}
+	if len(labels) != 3 {
+		t.Fatalf("indistinguishable placement labels: %v", labels)
+	}
+}

@@ -148,6 +148,13 @@ are absolute.
 `cell` writes one result as JSON to stdout. For its diagnostics, add `--diagnostics-file FILE`.
 `run` and `all` collect diagnostics by default.
 
+`cell --server-cpus LIST --load-cpus LIST` runs each child under its own `taskset` on disjoint
+whole physical cores (every SMT sibling included), for any workload. Each child gets GOMAXPROCS
+equal to its CPU count unless `--server-gomaxprocs`/`--load-gomaxprocs` override it. The cell
+fails unless both children report the requested affinity and GOMAXPROCS. Results record the
+placement, and placed cells never merge with inherited-placement cells. `--pin` is exclusive with
+these flags.
+
 To edit a preset:
 
 ```sh
