@@ -97,7 +97,9 @@ func ValidServerKeepAlive(policy string) bool {
 // accepted sockets. Sampled zero means the policy was not observed.
 type ServerKeepAlive struct {
 	Effective string `json:"effective"`
-	Sampled   int    `json:"sampled"`
-	Enabled   int    `json:"enabled"`
-	Error     string `json:"error,omitempty"`
+	// Phase is when the sample was taken: window_start, window_end, warmup or window
+	Phase   string `json:"phase,omitempty"`
+	Sampled int    `json:"sampled"`
+	Enabled int    `json:"enabled"`
+	Error   string `json:"error,omitempty"`
 }

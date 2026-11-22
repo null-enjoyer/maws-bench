@@ -146,10 +146,13 @@ func runChurnAdmission(wsURL string, ctrl *control.Client, p Params) (result.Res
 	}
 	srcIPs := loopbackSrcIPs(churnSrcIPs * connsPerSrcIP)
 	probe := []byte("ping")
-	measureStart := time.Now().Add(p.Warmup)
+	warmupStart := time.Now()
+	measureStart := warmupStart.Add(p.Warmup)
 	measureEnd := measureStart.Add(p.Duration)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	var keepAlive keepAliveProbe
+	keepAliveTimer := keepAlive.schedule(ctrl, warmupStart, p.Warmup, p.Duration)
 
 	var cycles, slowCycles, srcRot atomic.Int64
 	var counters churnCounters
@@ -241,7 +244,9 @@ func runChurnAdmission(wsURL string, ctrl *control.Client, p Params) (result.Res
 	}
 	accounting.ResourceInterval = "legacy unmatched interval: start-snapshot to admission-end-snapshot; denominator includes drain and startup successes outside snapshots"
 	accounting.ResourceOps = hs
-	return finishChurn(p, hists, hs, slow, accounting, s0, s1, ctrlReason)
+	res, err := finishChurn(p, hists, hs, slow, accounting, s0, s1, ctrlReason)
+	res.KeepAliveObserved = keepAlive.merge(keepAliveTimer, res.KeepAliveObserved)
+	return res, err
 }
 
 func (f *churnCounters) completed(at, end time.Time) {

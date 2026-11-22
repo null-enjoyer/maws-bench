@@ -117,7 +117,7 @@ func idleResult(base, full control.Snap, accounting result.IdleAccounting, hold 
 	stackPerConn := ratio(int64(full.Mem.StackInuse)-int64(base.Mem.StackInuse), got)
 	res := result.Result{
 		ServerRuntime:     &full.Runtime,
-		KeepAliveObserved: keepAliveObserved(full),
+		KeepAliveObserved: keepAliveObserved(full, control.Snap{}),
 		Status:            result.OK,
 		Ops:               int64(got),
 		IdleConns:         got,

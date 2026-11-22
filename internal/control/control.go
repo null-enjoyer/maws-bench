@@ -101,6 +101,9 @@ func Serve(addr string, p Providers) (*Server, error) {
 		s.FDs, s.FDsAvailable = metric.OpenFDs()
 		writeJSON(w, s)
 	})
+	mux.HandleFunc("/keepalive", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, metric.SampleKeepAlive(controlPort))
+	})
 	mux.HandleFunc("/ping", func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte("ok"))
 	})
@@ -144,6 +147,13 @@ func (c *Client) Snapshot(settle bool) (Snap, error) {
 func (c *Client) Live(ctx context.Context) (LiveSample, error) {
 	var s LiveSample
 	err := c.get(ctx, "/live", &s)
+	return s, err
+}
+
+// KeepAlive samples accepted workload sockets without a memory snapshot
+func (c *Client) KeepAlive(ctx context.Context) (metric.KeepAliveSample, error) {
+	var s metric.KeepAliveSample
+	err := c.get(ctx, "/keepalive", &s)
 	return s, err
 }
 
