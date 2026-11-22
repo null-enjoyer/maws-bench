@@ -152,7 +152,9 @@ func runChurnAdmission(wsURL string, ctrl *control.Client, p Params) (result.Res
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	var keepAlive keepAliveProbe
-	keepAliveTimer := keepAlive.schedule(ctrl, warmupStart, p.Warmup, p.Duration)
+	if !keepAlive.schedule(ctrl, warmupStart, p.Warmup) {
+		keepAlive.start(ctrl, measureStart, p.Duration, "window")
+	}
 
 	var cycles, slowCycles, srcRot atomic.Int64
 	var counters churnCounters
@@ -245,7 +247,7 @@ func runChurnAdmission(wsURL string, ctrl *control.Client, p Params) (result.Res
 	accounting.ResourceInterval = "legacy unmatched interval: start-snapshot to admission-end-snapshot; denominator includes drain and startup successes outside snapshots"
 	accounting.ResourceOps = hs
 	res, err := finishChurn(p, hists, hs, slow, accounting, s0, s1, ctrlReason)
-	res.KeepAliveObserved = keepAlive.merge(keepAliveTimer, res.KeepAliveObserved)
+	res.KeepAliveObserved = keepAlive.merge(res.KeepAliveObserved)
 	return res, err
 }
 

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/null-enjoyer/maws-bench/internal/cpuset"
@@ -87,5 +88,30 @@ func TestVerifyEngine(t *testing.T) {
 	}
 	if err := verifyEngine(&result.EngineMethod{Spin: "default"}, &cpuset.RuntimeInfo{}); err == nil {
 		t.Fatal("unreported Engine settings accepted")
+	}
+}
+
+func TestVerifyKeepAliveFlagsUnobserved(t *testing.T) {
+	for _, tc := range []struct {
+		policy                       string
+		sampled, unresolved, enabled int
+		err                          string
+		verified                     string
+	}{
+		{result.KeepAliveEnabled15s, 64, 64, 0, "", "unobserved"},
+		{result.KeepAliveEnabled15s, 0, 0, 0, "", "unobserved"},
+		{result.KeepAliveDisabled, 5, 0, 0, "connection refused", "unobserved"},
+		{result.KeepAliveDisabled, 5, 5, 0, "", "verified"},
+		{result.KeepAliveEnabled15s, 10, 4, 6, "", "verified"},
+	} {
+		res := result.Result{KeepAliveObserved: &result.ServerKeepAlive{Sampled: tc.sampled, Unresolved: tc.unresolved, Enabled: tc.enabled, Error: tc.err}}
+		c := result.Cell{Lib: "gws", Workload: "churn", ServerTCPKeepAlive: tc.policy}
+		if err := verifyKeepAlive(c, &res); err != nil {
+			t.Fatalf("%+v: %v", tc, err)
+		}
+		flagged := len(res.Asymmetry) == 1 && strings.Contains(res.Asymmetry[0], "unobserved")
+		if res.KeepAliveObserved.Verified != tc.verified || flagged != (tc.verified == "unobserved") {
+			t.Fatalf("%+v: verified=%q asymmetry=%v", tc, res.KeepAliveObserved.Verified, res.Asymmetry)
+		}
 	}
 }

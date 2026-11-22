@@ -77,11 +77,16 @@ Command-line values override preset values.
 | `--server-keepalive` | `adapter-default` | TCP keepalive on accepted non-idle server sockets. `adapter-default` keeps each adapter's behavior: Go's 15 s listener default, but off for fib's native accept. `disabled` (no keepalive setsockopt) and `enabled-15s` (idle/interval 15 s, count 9) apply to every adapter. Idle cells always disable keepalive on both endpoints. |
 | `--echo-client` | `baseline` | `small-buffered` uses one Gorilla worker and a reusable read buffer per connection for 1–1024-byte raw echo. Larger and compressed messages use the concurrent baseline. |
 
-The Engine flags apply to both maws Engine adapters. Each Engine result records what the server
-built (`server_runtime.engine`: admission, listeners, SO_REUSEPORT, workers, spin option) and fails
-when it differs from the request, so HTTP and direct admission compare at equal topology. The echo method and server keepalive apply
-across all providers. Each result samples up to 64 accepted server sockets and fails when their
-`SO_KEEPALIVE` contradicts the effective policy; `server_keepalive` records the sample.
+The Engine flags apply to both maws Engine adapters. Each Engine result records the settings the
+server adapter passed to maws (`server_runtime.engine`: admission, listener count, SO_REUSEPORT
+request, resolved workers, spin option) and fails when they differ from the request, so HTTP and
+direct admission compare at equal topology. These are the adapter's settings, not values read
+back from the sockets or the Engine. The echo method and server keepalive apply across all
+providers. Each result samples up to 64 accepted server sockets per probe and fails when their
+`SO_KEEPALIVE` contradicts the effective policy; `server_keepalive` records the sample. A sample
+that resolves no socket, or whose probe failed, is `verified: unobserved` and is flagged in
+`asymmetry` instead of failing the cell. Churn probes three times inside warmup when warmup is at
+least 200 ms, else inside the measured window (`in_window: true`; see CHURN.md).
 `env.json` and `run.json` record the selected policies. Raw rows and summaries identify the effective method.
 `WSBENCH_LOAD_CPUPROFILE=load.pprof` profiles the measured load window.
 

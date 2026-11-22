@@ -108,10 +108,7 @@ func runChurnReady(wsURL string, ctrl *control.Client, p Params) (result.Result,
 	workers := prepareChurnWorkers(ctx, p.Conns, wsURL, churnProbe)
 	workers.warmup.startFor(p.Warmup)
 	var keepAlive keepAliveProbe
-	keepAliveTimer := time.AfterFunc(time.Hour, func() {})
-	if p.Warmup >= 200*time.Millisecond {
-		keepAliveTimer = keepAlive.schedule(ctrl, workers.warmup.start, p.Warmup, p.Duration)
-	}
+	inWarmup := keepAlive.schedule(ctrl, workers.warmup.start, p.Warmup)
 	// Finish warmup probes before taking the resource baseline. Workers remain
 	// alive at the second gate, with their already allocated histograms.
 	workers.measuredReady.Wait()
@@ -130,9 +127,8 @@ func runChurnReady(wsURL string, ctrl *control.Client, p Params) (result.Result,
 			cancel()
 		} else {
 			workers.measure.startFor(p.Duration)
-			if p.Warmup < 200*time.Millisecond {
-				keepAliveTimer.Stop()
-				keepAliveTimer = keepAlive.at(ctrl, workers.measure.start.Add(p.Duration/2), "window")
+			if !inWarmup {
+				keepAlive.start(ctrl, workers.measure.start, p.Duration, "window")
 			}
 			time.Sleep(time.Until(workers.measure.end))
 			// Admission ends here; the measurement cohort/resource interval includes
@@ -167,6 +163,6 @@ func runChurnReady(wsURL string, ctrl *control.Client, p Params) (result.Result,
 	hs := a.CompletedInWindow + a.CompletedDuringDrain
 	a.ResourceOps = hs
 	res, err := finishChurn(p, workers.hists, hs, workers.slow.Load(), a, s0, s1, ctrlReason)
-	res.KeepAliveObserved = keepAlive.merge(keepAliveTimer, res.KeepAliveObserved)
+	res.KeepAliveObserved = keepAlive.merge(res.KeepAliveObserved)
 	return res, err
 }

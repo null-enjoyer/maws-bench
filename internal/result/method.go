@@ -105,4 +105,12 @@ type ServerKeepAlive struct {
 	Recovered  int    `json:"recovered,omitempty"`
 	Unresolved int    `json:"unresolved,omitempty"`
 	Error      string `json:"error,omitempty"`
+	// Samples counts probe calls merged into this record
+	Samples int `json:"samples,omitempty"`
+	// InWindow marks a probe that ran inside the measured window
+	InWindow bool `json:"in_window,omitempty"`
+	// Verified is "verified" when resolved sockets matched the policy, or
+	// "unobserved" when none resolved or the sampler failed. Unobserved cells are
+	// flagged in asymmetry, not failed.
+	Verified string `json:"verified,omitempty"`
 }

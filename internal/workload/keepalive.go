@@ -35,42 +35,82 @@ func keepAliveObserved(s0, s1 control.Snap) *result.ServerKeepAlive {
 	return fallback
 }
 
-// keepAliveProbe samples once during churn traffic, whose snapshots can fall
-// on quiescent boundaries. It runs mid-warmup when there is one, else mid-window.
+// keepAliveSamples is how many probe calls churn spreads over its sampling span
+const keepAliveSamples = 3
+
+// keepAliveProbe samples during churn traffic, whose snapshots can fall on
+// quiescent boundaries. It runs inside warmup when warmup lasts at least 200ms,
+// else inside the measured window, which the record discloses.
 type keepAliveProbe struct {
-	once   sync.Once
-	mu     sync.Mutex
-	sample *result.ServerKeepAlive
+	mu      sync.Mutex
+	stopped bool
+	running sync.WaitGroup
+	timer   *time.Timer
+	sample  *result.ServerKeepAlive
 }
 
-func (k *keepAliveProbe) at(ctrl *control.Client, when time.Time, phase string) *time.Timer {
-	return time.AfterFunc(time.Until(when), func() {
-		k.once.Do(func() {
+// start samples at spanStart+span/4, +span/2 and +3span/4 until stopped
+func (k *keepAliveProbe) start(ctrl *control.Client, spanStart time.Time, span time.Duration, phase string) {
+	gap := span / (keepAliveSamples + 1)
+	k.running.Add(1)
+	k.timer = time.AfterFunc(time.Until(spanStart.Add(gap)), func() {
+		defer k.running.Done()
+		for i := range keepAliveSamples {
+			if i > 0 {
+				time.Sleep(gap)
+			}
+			k.mu.Lock()
+			stopped := k.stopped
+			k.mu.Unlock()
+			if stopped {
+				return
+			}
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			defer cancel()
 			s, err := ctrl.KeepAlive(ctx)
+			cancel()
 			if err != nil {
 				s.Error = err.Error()
 			}
 			k.mu.Lock()
-			k.sample = keepAliveFrom(&s, phase)
+			k.add(&s, phase)
 			k.mu.Unlock()
-		})
+		}
 	})
 }
 
-// schedule picks the warmup midpoint when warmup lasts at least 200ms
-func (k *keepAliveProbe) schedule(ctrl *control.Client, warmupStart time.Time, warmup, duration time.Duration) *time.Timer {
-	if warmup >= 200*time.Millisecond {
-		return k.at(ctrl, warmupStart.Add(warmup/2), "warmup")
+func (k *keepAliveProbe) add(s *metric.KeepAliveSample, phase string) {
+	if k.sample == nil {
+		k.sample = &result.ServerKeepAlive{Phase: phase, InWindow: phase == "window"}
 	}
-	return k.at(ctrl, warmupStart.Add(warmup+duration/2), "window")
+	k.sample.Samples++
+	k.sample.Sampled += s.Sampled
+	k.sample.Enabled += s.Enabled
+	k.sample.Recovered += s.Recovered
+	k.sample.Unresolved += s.Unresolved
+	if s.Error != "" && k.sample.Error == "" {
+		k.sample.Error = s.Error
+	}
 }
 
-// merge returns the in-traffic sample when it saw sockets, else the snapshot one
-func (k *keepAliveProbe) merge(timer *time.Timer, snaps *result.ServerKeepAlive) *result.ServerKeepAlive {
-	timer.Stop()
-	k.once.Do(func() {})
+// schedule samples inside warmup when it lasts at least 200ms and reports whether it did
+func (k *keepAliveProbe) schedule(ctrl *control.Client, warmupStart time.Time, warmup time.Duration) bool {
+	if warmup < 200*time.Millisecond {
+		return false
+	}
+	k.start(ctrl, warmupStart, warmup, "warmup")
+	return true
+}
+
+// merge stops further samples and returns the probe record when it saw sockets,
+// else the snapshot one
+func (k *keepAliveProbe) merge(snaps *result.ServerKeepAlive) *result.ServerKeepAlive {
+	k.mu.Lock()
+	k.stopped = true
+	k.mu.Unlock()
+	if k.timer != nil && k.timer.Stop() {
+		k.running.Done()
+	}
+	k.running.Wait()
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	if k.sample != nil && (k.sample.Sampled > 0 || snaps == nil) {

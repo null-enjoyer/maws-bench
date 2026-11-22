@@ -26,11 +26,11 @@ type RuntimeInfo struct {
 	AllowedCPUs   string `json:"allowed_cpus,omitempty"`
 	AffinityError string `json:"affinity_error,omitempty"`
 	EngineShards  int    `json:"engine_shards,omitempty"`
-	// Engine is the configuration the maws Engine adapter actually built
+	// Engine holds the settings the maws Engine adapter passed to NewEngine
 	Engine *EngineRuntime `json:"engine,omitempty"`
 }
 
-// EngineRuntime records resolved Engine admission topology
+// EngineRuntime records the Engine settings the server adapter passed to maws
 type EngineRuntime struct {
 	Admission  string `json:"admission"`
 	Listeners  int    `json:"listeners"`

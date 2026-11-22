@@ -500,10 +500,20 @@ func verifyKeepAlive(c result.Cell, res *result.Result) error {
 		return fmt.Errorf("server keepalive %s: %d of %d sampled accepted sockets have SO_KEEPALIVE, want %d",
 			observed.Effective, on, sampled, want)
 	}
+	// Nothing resolved, or a failed sample, verifies nothing: flag, do not fail
+	observed.Verified = "verified"
+	if sampled == 0 || observed.Error != "" {
+		observed.Verified = "unobserved"
+		note := fmt.Sprintf("server keepalive %s unobserved: %d sockets resolved", observed.Effective, sampled)
+		if observed.Error != "" {
+			note += "; sampler error: " + observed.Error
+		}
+		res.Asymmetry = append(res.Asymmetry, note)
+	}
 	return nil
 }
 
-// verifyEngine checks the server's resolved Engine topology against the request.
+// verifyEngine checks the Engine settings the server adapter reports against the request.
 // Auto workers resolve to the server's CPU count.
 func verifyEngine(m *result.EngineMethod, info *cpuset.RuntimeInfo) error {
 	if m == nil {
@@ -525,7 +535,7 @@ func verifyEngine(m *result.EngineMethod, info *cpuset.RuntimeInfo) error {
 		want.SpinOption = -1
 	}
 	if got != want {
-		return fmt.Errorf("Engine settings mismatch: requested %+v, server built %+v", want, got)
+		return fmt.Errorf("Engine settings mismatch: requested %+v, server adapter configured %+v", want, got)
 	}
 	return nil
 }

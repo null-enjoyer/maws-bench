@@ -43,6 +43,14 @@ not isolated successful-operation cost. Quiescence means client probes joined;
 it does not guarantee all server-side cleanup has finished. Stopped/capped
 external diagnostics provide no CPU comparison even though the gate can proceed.
 
+Server keepalive is checked by up to three `/keepalive` control calls, each a
+bounded server-side scan of at most 64 sockets, at a quarter, a half and three
+quarters of warmup. With warmup under 200 ms (as in matrix `run` churn) the calls
+fall inside the measured window instead, and `server_keepalive.in_window` is set:
+the server pays for one small `/proc` scan and RPC per call in the scored
+interval. Churn sockets often close before the 1 ms recheck, so an on-policy
+sample can resolve no socket; it is then flagged as unobserved, not passed.
+
 The structured cell `churn_method` includes version, timing policy, actual load
 library, warmup and duration. Parent processes verify the child's reported
 method. These fields split summaries, comparisons and report rows. Old records
