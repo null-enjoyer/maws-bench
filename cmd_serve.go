@@ -12,6 +12,7 @@ import (
 	"syscall"
 
 	"github.com/null-enjoyer/maws-bench/internal/control"
+	"github.com/null-enjoyer/maws-bench/internal/cpuset"
 	"github.com/null-enjoyer/maws-bench/internal/result"
 	"github.com/null-enjoyer/maws-bench/internal/srv"
 	"github.com/null-enjoyer/maws-bench/internal/workload"
@@ -97,6 +98,10 @@ func cmdServe(args []string) error {
 	providers := control.Providers{Live: h.Live}
 	if engine, ok := h.(interface{ EngineShards() int }); ok {
 		providers.EngineShards = engine.EngineShards()
+	}
+	if engine, ok := h.(interface{ EngineRuntime() cpuset.EngineRuntime }); ok {
+		resolved := engine.EngineRuntime()
+		providers.Engine = &resolved
 	}
 	ctrlSrv, err := control.Serve("127.0.0.1:0", providers)
 	if err != nil {

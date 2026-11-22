@@ -26,6 +26,17 @@ type RuntimeInfo struct {
 	AllowedCPUs   string `json:"allowed_cpus,omitempty"`
 	AffinityError string `json:"affinity_error,omitempty"`
 	EngineShards  int    `json:"engine_shards,omitempty"`
+	// Engine is the configuration the maws Engine adapter actually built
+	Engine *EngineRuntime `json:"engine,omitempty"`
+}
+
+// EngineRuntime records resolved Engine admission topology
+type EngineRuntime struct {
+	Admission  string `json:"admission"`
+	Listeners  int    `json:"listeners"`
+	ReusePort  bool   `json:"reuseport"`
+	Workers    int    `json:"workers"`
+	SpinOption int    `json:"spin_option"` // EngineOptions.SpinBudget as passed; 0 selects the library default
 }
 
 // Current reads runtime and leader-thread affinity in the calling process

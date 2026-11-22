@@ -45,6 +45,7 @@ type Resources struct {
 // Providers supplies optional server-side counters to include in each Snap
 type Providers struct {
 	EngineShards int
+	Engine       *cpuset.EngineRuntime
 	Live         func() int                    // current live connection count
 	Wire         func() (read, written uint64) // cumulative wire byte counters
 }
@@ -71,6 +72,7 @@ func Serve(addr string, p Providers) (*Server, error) {
 		s := Snap{Mem: metric.Sample(), RSS: rss, RSSSource: src, RSSOk: ok, LiveUnavailable: p.Live == nil}
 		s.Runtime = cpuset.Current()
 		s.Runtime.EngineShards = p.EngineShards
+		s.Runtime.Engine = p.Engine
 		keepAlive := metric.SampleKeepAlive(controlPort)
 		s.KeepAlive = &keepAlive
 		if p.Live != nil {

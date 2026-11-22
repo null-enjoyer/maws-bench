@@ -3,6 +3,7 @@ package main
 import (
 	"testing"
 
+	"github.com/null-enjoyer/maws-bench/internal/cpuset"
 	"github.com/null-enjoyer/maws-bench/internal/result"
 )
 
@@ -47,5 +48,29 @@ func TestKeepAliveMethodRejectsIdleOverride(t *testing.T) {
 	}
 	if _, err := resolveMethod(methodSpec{KeepAlive: "on"}, methodSpec{}); err == nil {
 		t.Fatal("accepted unknown policy")
+	}
+}
+
+func TestVerifyEngine(t *testing.T) {
+	built := &cpuset.RuntimeInfo{NumCPU: 8, Engine: &cpuset.EngineRuntime{Admission: "http", Listeners: 2, ReusePort: true, Workers: 8, SpinOption: -1}}
+	if err := verifyEngine(&result.EngineMethod{Admission: "http", Acceptors: 2, Spin: "disabled"}, built); err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range []result.EngineMethod{
+		{Admission: "direct", Acceptors: 2, Spin: "disabled"},
+		{Admission: "http", Acceptors: 1, Spin: "disabled"},
+		{Admission: "http", Acceptors: 2, Workers: 16, Spin: "disabled"},
+		{Admission: "http", Acceptors: 2, Spin: "default"},
+	} {
+		if err := verifyEngine(&m, built); err == nil {
+			t.Fatalf("accepted %+v", m)
+		}
+	}
+	single := &cpuset.RuntimeInfo{NumCPU: 4, Engine: &cpuset.EngineRuntime{Admission: "http", Listeners: 1, Workers: 4}}
+	if err := verifyEngine(&result.EngineMethod{Spin: "default"}, single); err != nil {
+		t.Fatal(err)
+	}
+	if err := verifyEngine(&result.EngineMethod{Spin: "default"}, &cpuset.RuntimeInfo{}); err == nil {
+		t.Fatal("unreported Engine settings accepted")
 	}
 }

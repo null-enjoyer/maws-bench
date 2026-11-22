@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/null-enjoyer/maws-bench/internal/control"
+	"github.com/null-enjoyer/maws-bench/internal/cpuset"
 	"github.com/null-enjoyer/maws-bench/internal/payload"
 	"github.com/null-enjoyer/maws-bench/internal/result"
 	"github.com/null-enjoyer/maws-bench/internal/srv"
@@ -496,9 +497,39 @@ func verifyKeepAlive(c result.Cell, res *result.Result) error {
 	return nil
 }
 
+// verifyEngine checks the server's resolved Engine topology against the request.
+// Auto workers resolve to the server's CPU count.
+func verifyEngine(m *result.EngineMethod, info *cpuset.RuntimeInfo) error {
+	if m == nil {
+		return nil
+	}
+	if info == nil || info.Engine == nil {
+		return fmt.Errorf("Engine settings unverified: server did not report them")
+	}
+	got := *info.Engine
+	want := cpuset.EngineRuntime{Admission: m.Admission, Listeners: max(1, m.Acceptors), ReusePort: m.Acceptors > 0,
+		Workers: m.Workers, SpinOption: 0}
+	if want.Admission == "" {
+		want.Admission = "http"
+	}
+	if want.Workers == 0 {
+		want.Workers = info.NumCPU
+	}
+	if m.Spin == "disabled" {
+		want.SpinOption = -1
+	}
+	if got != want {
+		return fmt.Errorf("Engine settings mismatch: requested %+v, server built %+v", want, got)
+	}
+	return nil
+}
+
 // verifyCell compares what the children report about themselves with the planned method
 func verifyCell(c result.Cell, res *result.Result) error {
 	if err := verifyKeepAlive(c, res); err != nil {
+		return err
+	}
+	if err := verifyEngine(c.Engine, res.ServerRuntime); err != nil {
 		return err
 	}
 	return verifyPlacement(c.Placement, *res)

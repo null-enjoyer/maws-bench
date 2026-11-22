@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 
 	"github.com/null-enjoyer/maws"
+	"github.com/null-enjoyer/maws-bench/internal/cpuset"
 	"github.com/null-enjoyer/maws-bench/internal/result"
 )
 
@@ -109,11 +110,14 @@ func (a mawsEngine) serve(ln net.Listener, opt Options, h maws.Handler) (Handle,
 		}
 	}
 	handle := &engineHandle{eng: eng, shards: shards, listeners: listeners, serveErrors: make([]error, len(listeners))}
+	handle.resolved = cpuset.EngineRuntime{Admission: "direct", Listeners: len(listeners), ReusePort: method.Acceptors > 0,
+		Workers: shards, SpinOption: spin}
 	serve := eng.Serve
 	switch method.Admission {
 	case "", "http":
 		handle.hs = &http.Server{Handler: eng.Handler()}
 		serve = handle.hs.Serve
+		handle.resolved.Admission = "http"
 	}
 	for i, listener := range listeners {
 		handle.servers.Go(func() {
@@ -138,9 +142,12 @@ type engineHandle struct {
 	servers     sync.WaitGroup
 	closing     atomic.Bool
 	serveErrors []error // one writer per listener, read only after servers.Wait
+	resolved    cpuset.EngineRuntime
 }
 
 func (h *engineHandle) EngineShards() int { return h.shards }
+
+func (h *engineHandle) EngineRuntime() cpuset.EngineRuntime { return h.resolved }
 
 func (h *engineHandle) Live() int { return h.eng.Count() }
 func (h *engineHandle) Close() error {
