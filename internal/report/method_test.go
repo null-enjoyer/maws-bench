@@ -336,6 +336,11 @@ func TestBroadcastMethodSeparatesRowsAndKeepsHistoricalKey(t *testing.T) {
 		t.Fatalf("indistinguishable labels: %v", labels)
 	}
 	prepared := results[2].Cell
+	prepared.BroadcastFacility = "fib websocket.NewPreparedMessage"
+	notes := strings.Join(projectFootnotes([]CellSummary{{Cell: prepared}}).Asymmetries, " ")
+	if !strings.Contains(notes, "fib prepared broadcast uses fib websocket.NewPreparedMessage") {
+		t.Fatalf("footnotes omit the facility: %s", notes)
+	}
 	if !strings.Contains(methodSuffix(prepared), "broadcast prepared") {
 		t.Fatalf("regress suffix %q omits the broadcast method", methodSuffix(prepared))
 	}

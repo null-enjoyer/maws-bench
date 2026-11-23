@@ -25,7 +25,7 @@ func (gwsAdapter) Caps() Caps {
 		Deflate:                 klauspostDeflate(1),
 		CanStream:               false,
 		SafeCrossGoroutineWrite: true,
-		PreparedBroadcast:       "gws NewBroadcaster + Broadcaster.Broadcast (asynchronous per-connection write queue)",
+		PreparedBroadcast:       "gws NewBroadcaster + Broadcaster.Broadcast; per-connection write queues run in parallel and the publisher waits for every completion",
 		Notes:                   []string{"goroutine-per-connection ReadLoop with OnMessage callbacks"},
 	}
 }
@@ -166,19 +166,26 @@ func (h *gwsIdle) OnOpen(socket *gws.Conn) { h.live.Add(1) }
 func (h *gwsIdle) OnClose(socket *gws.Conn, err error) { h.live.Add(-1) }
 
 // broadcastPrepared compresses once through gws's Broadcaster. Its writes run
-// later on each connection's queue, so the payload is copied out of the pooled
-// message, and the deadline set here covers that queued write.
+// on each connection's write queue, so the payload is copied out of the pooled
+// message, and the publisher waits for every completion callback, keeping the
+// fan-out synchronous like broadcast. The deadline set here covers the queued
+// write.
 func (h *gwsHub) broadcastPrepared(socket *gws.Conn, msg *gws.Message) {
 	b := gws.NewBroadcaster(msg.Opcode, append([]byte(nil), msg.Bytes()...))
 	_ = msg.Close()
+	var done sync.WaitGroup
 	h.mu.RLock()
 	for c := range h.conns {
 		if c == socket {
 			continue
 		}
 		_ = c.SetWriteDeadline(time.Now().Add(5 * time.Second))
-		_ = b.Broadcast(c, nil)
+		done.Add(1)
+		if err := b.Broadcast(c, func(error) { done.Done() }); err != nil {
+			done.Done()
+		}
 	}
 	h.mu.RUnlock()
+	done.Wait()
 	_ = b.Close()
 }

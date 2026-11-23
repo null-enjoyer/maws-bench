@@ -31,6 +31,7 @@ func (gobwas) Caps() Caps {
 		Deflate:                 klauspostDeflate(0),
 		CanStream:               true,
 		SafeCrossGoroutineWrite: false,
+		NoPreparedBroadcast:     "gobwas has only ws.CompileFrame raw frames, and its write-message broadcast already compresses once per publication",
 		Notes: []string{
 			"goroutine-per-conn; broadcast uses a per-conn write mutex (gobwas writes are not concurrency-safe)",
 			"permessage-deflate wired via wsflate: no-context-takeover both directions, klauspost flate level 1",

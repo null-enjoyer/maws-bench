@@ -2,6 +2,7 @@ package main
 
 import (
 	"flag"
+	"strings"
 	"testing"
 
 	"github.com/null-enjoyer/maws-bench/internal/result"
@@ -151,6 +152,9 @@ func TestBroadcastMethodRecorded(t *testing.T) {
 		if c.BroadcastMethod != want {
 			t.Fatalf("%s cell broadcast method %q, want %q", wl, c.BroadcastMethod, want)
 		}
+		if (c.BroadcastFacility != "") != (wl == "broadcast") {
+			t.Fatalf("%s cell broadcast facility %q", wl, c.BroadcastFacility)
+		}
 	}
 	if _, err := resolveMethod(methodSpec{Broadcast: "parallel"}, methodSpec{}); err == nil {
 		t.Fatal("unknown broadcast method accepted")
@@ -169,6 +173,12 @@ func TestPreparedBroadcastSkipsWithoutFacility(t *testing.T) {
 		{"fib", result.BroadcastPrepared, true},
 		{"gws", result.BroadcastPrepared, true},
 	} {
+		if tc.lib == "gobwas" {
+			a, _ := srv.Get(tc.lib)
+			if _, reason := applicable(a, result.Cell{Lib: tc.lib, Workload: "broadcast", BroadcastMethod: tc.method}); !strings.Contains(reason, "ws.CompileFrame") {
+				t.Fatalf("gobwas skip reason %q", reason)
+			}
+		}
 		a, err := srv.Get(tc.lib)
 		if err != nil {
 			t.Fatal(err)

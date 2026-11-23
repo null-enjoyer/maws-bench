@@ -30,6 +30,7 @@ type Caps struct {
 	SafeCrossGoroutineWrite bool                   // writes are safe from multiple goroutines without external locking
 	PracticalMaxConns       int                    // soft connection ceiling (0 = unbounded/unknown)
 	PreparedBroadcast       string                 // facility behind the prepared broadcast method; empty when unsupported
+	NoPreparedBroadcast     string                 // why an adapter without the facility skips the prepared method
 	Notes                   []string               // free-form disclosures shown in the report footnotes
 }
 

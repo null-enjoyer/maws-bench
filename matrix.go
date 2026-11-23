@@ -393,6 +393,9 @@ func applicable(a srv.Adapter, c result.Cell) (bool, string) {
 // equivalent facility instead of scoring WriteMessage under its name
 func broadcastApplicable(a srv.Adapter, c result.Cell) (bool, string) {
 	if c.Workload == "broadcast" && c.BroadcastMethod == result.BroadcastPrepared && a.Caps().PreparedBroadcast == "" {
+		if why := a.Caps().NoPreparedBroadcast; why != "" {
+			return false, "no prepared broadcast facility: " + why
+		}
 		return false, "no prepared broadcast facility"
 	}
 	return true, ""

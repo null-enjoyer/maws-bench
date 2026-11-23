@@ -1,6 +1,7 @@
 package report
 
 import (
+	"cmp"
 	"fmt"
 	"sort"
 	"strings"
@@ -1135,7 +1136,7 @@ func projectFootnotes(summaries []CellSummary) FootnotesBlock {
 		}
 		broadcast := ""
 		if s.Cell.BroadcastMethod == result.BroadcastPrepared {
-			broadcast = "Prepared broadcast frames each published message once with the adapter's own facility; adapters without one are skipped, not scored with WriteMessage."
+			broadcast = s.Cell.Lib + " prepared broadcast uses " + cmp.Or(s.Cell.BroadcastFacility, "an unrecorded facility") + "."
 		}
 		for _, disclosure := range []string{compressionDisclosure(s.Cell), idleTransportDisclosure(s.Cell), engine, echo, broadcast, churnDisclosure(s.Cell)} {
 			if disclosure != "" && !seen[disclosure] {
