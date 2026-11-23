@@ -263,6 +263,9 @@ func TestBroadcastFanoutSkipsWithoutSupport(t *testing.T) {
 			t.Fatal(err)
 		}
 		c := result.Cell{Lib: tc.lib, Workload: "broadcast", BroadcastMethod: tc.method, BroadcastFanout: tc.fanout, BroadcastProbes: tc.probes}
+		if tc.method == result.BroadcastPrepared && a.Caps().PreparedBroadcast == "" {
+			tc.ok = false // a core without PreparedMessage
+		}
 		ok, reason := applicable(a, c)
 		if ok != tc.ok || (!ok && reason == "") {
 			t.Fatalf("%+v: applicable %v %q", tc, ok, reason)

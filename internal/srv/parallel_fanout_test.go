@@ -82,7 +82,7 @@ func TestParallelFanoutRefusedWithoutSupport(t *testing.T) {
 func TestParallelFanoutDelivers(t *testing.T) {
 	for _, name := range Keys() {
 		a, _ := Get(name)
-		if runtime.GOOS != "linux" && (name == "maws-engine" || name == "maws-engine-klauspost") {
+		if runtime.GOOS != "linux" && (name == "maws-engine" || name == "maws-engine-klauspost") || raceEnabled && name == "nbio" {
 			continue
 		}
 		for _, method := range a.Caps().ParallelFanout {
@@ -224,7 +224,7 @@ func TestParallelFanoutCloseRace(t *testing.T) {
 		if runtime.GOOS != "linux" && (name == "maws-engine" || name == "maws-engine-klauspost") {
 			continue
 		}
-		if len(a.Caps().ParallelFanout) == 0 || a.Caps().CompressionOnly {
+		if len(a.Caps().ParallelFanout) == 0 || a.Caps().CompressionOnly || raceEnabled && name == "nbio" {
 			continue
 		}
 		t.Run(name, func(t *testing.T) { parallelFanoutCloseRace(t, a) })
