@@ -46,6 +46,7 @@ type Params struct {
 	Warmup       time.Duration     // pre-measurement warmup period
 	TargetConns  int               // desired connection count (idle workload)
 	Pacing       string            // open-loop arrival pattern: PacingSpread (default) or PacingBatch
+	Probes       int               // broadcast: non-subscriber echo probe connections
 	ObservePhase func(Phase) error // optional process-level diagnostics outside message paths
 }
 

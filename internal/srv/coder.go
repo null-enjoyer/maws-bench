@@ -57,6 +57,9 @@ func (a coder) ServeEcho(ln net.Listener, opt Options) (Handle, error) {
 }
 
 func (a coder) ServeBroadcast(ln net.Listener, opt Options) (Handle, error) {
+	if err := refuseFanout(a.Caps(), ln, opt); err != nil {
+		return nil, err
+	}
 	hub := &coderHub{conns: map[*coderws.Conn]*sync.Mutex{}}
 	return a.serve(ln, opt, func(ctx context.Context, c *coderws.Conn) {
 		hub.add(c)

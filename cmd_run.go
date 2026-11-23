@@ -162,6 +162,7 @@ func cmdRun(args []string) (runErr error) {
 	methodFlags.engineFlags(fs)
 	methodFlags.serverFlags(fs)
 	methodFlags.broadcastFlag(fs)
+	methodFlags.broadcastProbeFlag(fs)
 	methodFlags.echoFlag(fs)
 	methodFlags.churnFlag(fs)
 	fs.Usage = func() { runUsage(fs) }

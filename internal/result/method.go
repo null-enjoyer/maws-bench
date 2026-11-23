@@ -3,6 +3,8 @@ package result
 import (
 	"fmt"
 	"strconv"
+	"strings"
+	"time"
 )
 
 // EngineMethod records the requested policy. Zero acceptors uses the original
@@ -67,6 +69,36 @@ func EffectiveEchoClient(requested string, size int, compress bool) string {
 const (
 	BroadcastWriteMessage = "write-message"
 	BroadcastPrepared     = "prepared"
+)
+
+// BroadcastFanoutSerial writes every subscriber in the publisher's handler.
+// "parallel-N" hands each publish to N persistent application workers, each
+// owning a disjoint recipient group, with BroadcastFanoutQueueDepth jobs per
+// worker queue before the publisher blocks.
+const (
+	BroadcastFanoutSerial     = "serial"
+	BroadcastFanoutQueueDepth = 16
+)
+
+// BroadcastFanoutWorkers returns 0 for serial and N for parallel-N with N >= 2
+func BroadcastFanoutWorkers(fanout string) (int, error) {
+	if fanout == BroadcastFanoutSerial {
+		return 0, nil
+	}
+	if n, ok := strings.CutPrefix(fanout, "parallel-"); ok {
+		if workers, err := strconv.Atoi(n); err == nil && workers >= 2 && workers <= 1024 && strconv.Itoa(workers) == n {
+			return workers, nil
+		}
+	}
+	return 0, fmt.Errorf("broadcast fan-out %q invalid (want serial or parallel-N, 2 <= N <= 1024)", fanout)
+}
+
+// Broadcast probes are non-subscriber connections that send a small text
+// message on a fixed schedule and time its echo while the fan-out runs
+const (
+	BroadcastProbeInterval = 10 * time.Millisecond
+	BroadcastProbeBytes    = 64
+	MaxBroadcastProbes     = 1024
 )
 
 // Churn timing policies are separate measurement methods, never pooled.

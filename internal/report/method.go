@@ -62,19 +62,41 @@ func broadcastMethod(c result.Cell) string {
 	if c.BroadcastMethod == "" {
 		return ""
 	}
+	label := "broadcast " + c.BroadcastMethod
 	if c.BroadcastParallel {
-		return "broadcast " + c.BroadcastMethod + " (compress-once plus parallel fan-out)"
+		label += " (compress-once plus parallel fan-out)"
 	}
-	return "broadcast " + c.BroadcastMethod
+	if f := broadcastFanout(c); f != "" {
+		label += ", " + f + " fan-out"
+	}
+	if c.BroadcastProbes > 0 {
+		label += fmt.Sprintf(", %d echo probes", c.BroadcastProbes)
+	}
+	return label
+}
+
+// broadcastFanout names where subscriber writes run, with the worker queue bound
+// for application workers
+func broadcastFanout(c result.Cell) string {
+	if c.BroadcastFanoutQueue > 0 {
+		return fmt.Sprintf("%s (queue %d)", c.BroadcastFanout, c.BroadcastFanoutQueue)
+	}
+	return c.BroadcastFanout
 }
 
 // broadcastAxis keeps a parallel fan-out facility in its own row and cohort, so
-// it is compared only with its own adapter's other methods
+// it is compared only with its own adapter's other methods. Application fan-out
+// and probes are separate axes, so serial and parallel cells never merge.
 func broadcastAxis(c result.Cell) string {
+	method := c.BroadcastMethod
 	if c.BroadcastParallel {
-		return methodAxis("broadcast", c.BroadcastMethod+"+parallel-fanout")
+		method += "+parallel-fanout"
 	}
-	return methodAxis("broadcast", c.BroadcastMethod)
+	axis := methodAxis("broadcast", method) + methodAxis("fanout", broadcastFanout(c))
+	if c.BroadcastProbes > 0 {
+		axis += methodAxis("probes", itoa(c.BroadcastProbes))
+	}
+	return axis
 }
 
 func echoAxis(c result.Cell) string {

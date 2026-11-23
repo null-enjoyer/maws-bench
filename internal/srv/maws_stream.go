@@ -88,6 +88,9 @@ func (a mawsStream) ServeEcho(ln net.Listener, opt Options) (Handle, error) {
 }
 
 func (a mawsStream) ServeBroadcast(ln net.Listener, opt Options) (Handle, error) {
+	if err := refuseFanout(a.Caps(), ln, opt); err != nil {
+		return nil, err
+	}
 	up := a.up(opt)
 	hub := &mawsStreamHub{conns: map[*maws.Conn]*sync.Mutex{}, prepared: opt.Broadcast == result.BroadcastPrepared}
 	return a.serve(ln, func(live *atomic.Int64, w http.ResponseWriter, r *http.Request) {

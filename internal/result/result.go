@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/null-enjoyer/maws-bench/internal/cpuset"
+	"github.com/null-enjoyer/maws-bench/internal/metric"
 )
 
 // Status classifies the outcome of a single benchmark run
@@ -55,6 +56,40 @@ type BroadcastAccounting struct {
 	InvalidDeliveries      int64         `json:"invalid_deliveries"`
 	IncompleteSubscribers  int           `json:"incomplete_subscribers"`
 	ErrorSamples           []ErrorSample `json:"error_samples,omitempty"`
+
+	// Per-subscriber accounting of in-window publishes. Duplicates and
+	// reordered deliveries are also counted in InvalidDeliveries. Lost sums
+	// each subscriber's shortfall from Published.
+	DuplicateDeliveries   int64 `json:"duplicate_deliveries"`
+	ReorderedDeliveries   int64 `json:"reordered_deliveries"`
+	LostDeliveries        int64 `json:"lost_deliveries"`
+	MinSubscriberReceived int64 `json:"min_subscriber_received"`
+	MaxSubscriberReceived int64 `json:"max_subscriber_received"`
+
+	// ServerFanout is the parallel fan-out workers' cumulative counters since
+	// server start, warmup included, sampled after the drain; nil for serial
+	// fan-out
+	ServerFanout *metric.FanoutStats    `json:"server_fanout,omitempty"`
+	Probe        *BroadcastProbeResults `json:"probe,omitempty"`
+}
+
+// BroadcastProbeResults times non-subscriber echoes during the fan-out. Latency
+// runs from each probe's scheduled send to its echo, and a tick that falls
+// while the previous echo is outstanding is skipped, not sent late.
+type BroadcastProbeResults struct {
+	Conns      int   `json:"conns"`
+	IntervalNs int64 `json:"interval_ns"`
+	Size       int   `json:"size"`
+	Sent       int64 `json:"sent"`    // probes sent inside the measured window
+	Echoed     int64 `json:"echoed"`  // their echoes, including those after the window
+	Skipped    int64 `json:"skipped"` // in-window ticks skipped while an echo was outstanding
+	Stray      int64 `json:"stray"`   // messages a probe received that were not its echo
+	Errors     int64 `json:"errors"`
+	P50        int64 `json:"p50_ns"`
+	P99        int64 `json:"p99_ns"`
+	P999       int64 `json:"p999_ns"`
+	Max        int64 `json:"max_ns"`
+	Mean       int64 `json:"mean_ns"`
 }
 
 // ExceedsDrainBudget permits one final fan-out and one publish period plus scheduling slack
@@ -169,28 +204,31 @@ const IdleTCPKeepAliveDisabled = "disabled-both-endpoints"
 
 // Cell identifies one benchmark configuration - a single point in the test matrix
 type Cell struct {
-	ChurnMethod        *ChurnMethod        `json:"churn_method,omitempty"`
-	Engine             *EngineMethod       `json:"engine,omitempty"`
-	EchoClient         string              `json:"echo_client,omitempty"` // effective loop after size and compression selection
-	EchoLoadLibrary    string              `json:"echo_load_library,omitempty"`
-	BroadcastMethod    string              `json:"broadcast_method,omitempty"`     // broadcast fan-out method; empty when unrecorded
-	BroadcastFacility  string              `json:"broadcast_facility,omitempty"`   // adapter facility behind a prepared broadcast
-	BroadcastParallel  bool                `json:"broadcast_parallel,omitempty"`   // the prepared facility writes subscribers in parallel
-	LegacyMethod       string              `json:"legacy_method,omitempty"`        // recovered from an archived prototype run
-	IdleTCPKeepAlive   string              `json:"idle_tcp_keepalive,omitempty"`   // empty when the transport policy was not recorded
-	ServerTCPKeepAlive string              `json:"server_tcp_keepalive,omitempty"` // non-idle server accept policy; empty when unrecorded
-	LatencyMethod      *LatencyMethod      `json:"latency_method,omitempty"`
-	Lib                string              `json:"lib"`                   // server adapter under test (maws, gorilla, ...)
-	Workload           string              `json:"workload"`              // driver kind (echo, broadcast, ...)
-	Payload            string              `json:"payload"`               // payload content kind
-	Size               int                 `json:"size"`                  // payload size in bytes
-	Conns              int                 `json:"conns"`                 // number of concurrent connections
-	Rate               int                 `json:"rate"`                  // offered message rate (per second), workload-dependent
-	Compress           bool                `json:"compress"`              // whether permessage-deflate is enabled
-	Pacing             string              `json:"pacing,omitempty"`      // open-loop arrival pattern (latency): "spread" (default) or "batch"; empty for workloads without pacing
-	Pinned             bool                `json:"pinned,omitempty"`      // serve/load CPU-pinned to disjoint physical-core groups; in the cell key so pinned never merges with unpinned
-	Compression        *CompressionProfile `json:"compression,omitempty"` // nil when codec provenance is unavailable
-	Placement          *Placement          `json:"placement,omitempty"`   // nil when children inherited the orchestrator's CPUs
+	ChurnMethod          *ChurnMethod        `json:"churn_method,omitempty"`
+	Engine               *EngineMethod       `json:"engine,omitempty"`
+	EchoClient           string              `json:"echo_client,omitempty"` // effective loop after size and compression selection
+	EchoLoadLibrary      string              `json:"echo_load_library,omitempty"`
+	BroadcastMethod      string              `json:"broadcast_method,omitempty"`       // broadcast fan-out method; empty when unrecorded
+	BroadcastFacility    string              `json:"broadcast_facility,omitempty"`     // adapter facility behind a prepared broadcast
+	BroadcastParallel    bool                `json:"broadcast_parallel,omitempty"`     // the prepared facility writes subscribers in parallel
+	BroadcastFanout      string              `json:"broadcast_fanout,omitempty"`       // serial or parallel-N application workers; empty when unrecorded
+	BroadcastFanoutQueue int                 `json:"broadcast_fanout_queue,omitempty"` // jobs per parallel worker queue before the publisher blocks
+	BroadcastProbes      int                 `json:"broadcast_probes,omitempty"`       // non-subscriber echo probe connections; 0 runs none
+	LegacyMethod         string              `json:"legacy_method,omitempty"`          // recovered from an archived prototype run
+	IdleTCPKeepAlive     string              `json:"idle_tcp_keepalive,omitempty"`     // empty when the transport policy was not recorded
+	ServerTCPKeepAlive   string              `json:"server_tcp_keepalive,omitempty"`   // non-idle server accept policy; empty when unrecorded
+	LatencyMethod        *LatencyMethod      `json:"latency_method,omitempty"`
+	Lib                  string              `json:"lib"`                   // server adapter under test (maws, gorilla, ...)
+	Workload             string              `json:"workload"`              // driver kind (echo, broadcast, ...)
+	Payload              string              `json:"payload"`               // payload content kind
+	Size                 int                 `json:"size"`                  // payload size in bytes
+	Conns                int                 `json:"conns"`                 // number of concurrent connections
+	Rate                 int                 `json:"rate"`                  // offered message rate (per second), workload-dependent
+	Compress             bool                `json:"compress"`              // whether permessage-deflate is enabled
+	Pacing               string              `json:"pacing,omitempty"`      // open-loop arrival pattern (latency): "spread" (default) or "batch"; empty for workloads without pacing
+	Pinned               bool                `json:"pinned,omitempty"`      // serve/load CPU-pinned to disjoint physical-core groups; in the cell key so pinned never merges with unpinned
+	Compression          *CompressionProfile `json:"compression,omitempty"` // nil when codec provenance is unavailable
+	Placement            *Placement          `json:"placement,omitempty"`   // nil when children inherited the orchestrator's CPUs
 }
 
 // Result is one measured benchmark run for a Cell

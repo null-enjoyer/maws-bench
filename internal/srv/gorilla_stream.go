@@ -79,6 +79,9 @@ func (a gorillaStream) ServeEcho(ln net.Listener, opt Options) (Handle, error) {
 }
 
 func (a gorillaStream) ServeBroadcast(ln net.Listener, opt Options) (Handle, error) {
+	if err := refuseFanout(a.Caps(), ln, opt); err != nil {
+		return nil, err
+	}
 	up := a.up(opt)
 	hub := &gorillaStreamHub{conns: map[*gorillaws.Conn]*sync.Mutex{}, prepared: opt.Broadcast == result.BroadcastPrepared}
 	return a.serve(ln, func(live *atomic.Int64, w http.ResponseWriter, r *http.Request) {

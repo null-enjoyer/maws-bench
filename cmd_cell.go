@@ -72,6 +72,9 @@ func runCell(self string, c result.Cell, p workload.Params, rep int, diagnostics
 	if c.BroadcastMethod != "" {
 		serveArgs = append(serveArgs, "--broadcast-method", c.BroadcastMethod)
 	}
+	if c.BroadcastFanout != "" {
+		serveArgs = append(serveArgs, "--broadcast-fanout", c.BroadcastFanout)
+	}
 	if c.Compress {
 		serveArgs = append(serveArgs, "--compress")
 	}
@@ -144,6 +147,9 @@ func runCell(self string, c result.Cell, p workload.Params, rep int, diagnostics
 	}
 	if c.EchoClient != "" {
 		loadArgs = append(loadArgs, "--echo-client", c.EchoClient)
+	}
+	if c.BroadcastProbes > 0 {
+		loadArgs = append(loadArgs, "--broadcast-probes", itoa(c.BroadcastProbes))
 	}
 	if c.Compress {
 		loadArgs = append(loadArgs, "--compress")
@@ -409,6 +415,7 @@ func cmdCell(args []string) error {
 	methodFlags.engineFlags(fs)
 	methodFlags.serverFlags(fs)
 	methodFlags.broadcastFlag(fs)
+	methodFlags.broadcastProbeFlag(fs)
 	methodFlags.echoFlag(fs)
 	methodFlags.churnFlag(fs)
 	if err := fs.Parse(args); err != nil {
@@ -566,7 +573,38 @@ func verifyCell(c result.Cell, res *result.Result) error {
 	if err := verifyEngine(c.Engine, res.ServerRuntime); err != nil {
 		return err
 	}
+	if err := verifyBroadcast(c, res.Broadcast); err != nil {
+		return err
+	}
 	return verifyPlacement(c.Placement, *res)
+}
+
+// verifyBroadcast checks that the server ran the planned fan-out and the load ran the planned probes
+func verifyBroadcast(c result.Cell, b *result.BroadcastAccounting) error {
+	if c.Workload != "broadcast" || c.BroadcastFanout == "" {
+		return nil
+	}
+	workers, err := result.BroadcastFanoutWorkers(c.BroadcastFanout)
+	if err != nil {
+		return err
+	}
+	if b == nil {
+		return errors.New("broadcast accounting missing")
+	}
+	switch {
+	case workers == 0 && b.ServerFanout != nil:
+		return fmt.Errorf("server reported %d fan-out workers for serial fan-out", b.ServerFanout.Workers)
+	case workers > 0 && (b.ServerFanout == nil || b.ServerFanout.Workers != workers):
+		return fmt.Errorf("server did not report %d fan-out workers", workers)
+	}
+	probes := 0
+	if b.Probe != nil {
+		probes = b.Probe.Conns
+	}
+	if probes != c.BroadcastProbes {
+		return fmt.Errorf("load ran %d broadcast probes, planned %d", probes, c.BroadcastProbes)
+	}
+	return nil
 }
 
 // encodeSkip prints a skipped cell's result without starting any process

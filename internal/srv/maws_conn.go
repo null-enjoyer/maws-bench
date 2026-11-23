@@ -1,6 +1,7 @@
 package srv
 
 import (
+	"bytes"
 	"net"
 	"net/http"
 	"sync"
@@ -37,6 +38,8 @@ func (a mawsConn) Caps() Caps {
 		CanStream:               true,
 		SafeCrossGoroutineWrite: false,
 		PreparedBroadcast:       mawsPrepared,
+		ParallelFanout:          mawsParallelFanout(),
+		BroadcastProbe:          true,
 		Notes: []string{
 			"permessage-deflate sends raw data when compression does not shrink the message",
 			"goroutine-per-conn; broadcast uses a per-conn write mutex",
@@ -82,8 +85,14 @@ func (a mawsConn) ServeEcho(ln net.Listener, opt Options) (Handle, error) {
 }
 
 func (a mawsConn) ServeBroadcast(ln net.Listener, opt Options) (Handle, error) {
+	if err := refuseFanout(a.Caps(), ln, opt); err != nil {
+		return nil, err
+	}
 	up := a.up(opt)
 	hub := &mawsConnHub{conns: map[*maws.Conn]*sync.Mutex{}, prepared: opt.Broadcast == result.BroadcastPrepared}
+	if opt.Fanout != nil {
+		hub.fan = newFanoutHub[*maws.Conn, *sync.Mutex](opt.Fanout)
+	}
 	return a.serve(ln, func(live *atomic.Int64, w http.ResponseWriter, r *http.Request) {
 		c, err := up.Upgrade(w, r)
 		if err != nil {
@@ -101,8 +110,8 @@ func (a mawsConn) ServeBroadcast(ln net.Listener, opt Options) (Handle, error) {
 			if err != nil {
 				return
 			}
-			// broadcast completes synchronously under its own locking, so the
-			// buffer is free for the next read
+			// broadcast is done with data when it returns: it writes
+			// synchronously or hands the fan-out workers a copy
 			hub.broadcast(c, typ, data)
 			buf = data
 		}
@@ -155,23 +164,53 @@ type mawsConnHub struct {
 	mu       sync.RWMutex
 	conns    map[*maws.Conn]*sync.Mutex
 	prepared bool
+	fan      *fanoutHub[*maws.Conn, *sync.Mutex] // parallel fan-out membership; nil writes serially
 }
 
 func (h *mawsConnHub) add(c *maws.Conn) {
+	if h.fan != nil {
+		h.fan.join(c, &sync.Mutex{})
+		return
+	}
 	h.mu.Lock()
 	h.conns[c] = &sync.Mutex{}
 	h.mu.Unlock()
 }
 
-func (h *mawsConnHub) remove(c *maws.Conn) {
+func (h *mawsConnHub) remove(c *maws.Conn) *sync.Mutex {
+	if h.fan != nil {
+		wmu, _ := h.fan.leave(c)
+		return wmu
+	}
 	h.mu.Lock()
+	wmu := h.conns[c]
 	delete(h.conns, c)
 	h.mu.Unlock()
+	return wmu
+}
+
+// probe drops a text sender from the membership and echoes its message
+func (h *mawsConnHub) probe(c *maws.Conn, typ maws.MessageType, data []byte) {
+	wmu := h.remove(c)
+	if wmu != nil {
+		wmu.Lock()
+		defer wmu.Unlock()
+	}
+	_ = c.SetWriteDeadline(time.Now().Add(5 * time.Second))
+	_ = c.WriteMessage(typ, data)
 }
 
 // Fan-out under each conn's write mutex; the 5s write deadline stops a slow
 // consumer stalling the broadcast
 func (h *mawsConnHub) broadcast(from *maws.Conn, typ maws.MessageType, data []byte) {
+	if typ == maws.Text {
+		h.probe(from, typ, data)
+		return
+	}
+	if h.fan != nil {
+		h.broadcastParallel(from, typ, data)
+		return
+	}
 	if h.prepared {
 		h.broadcastPrepared(from, typ, data)
 		return
@@ -207,4 +246,25 @@ func (h *mawsConnHub) broadcastPrepared(from *maws.Conn, typ maws.MessageType, d
 		wmu.Unlock()
 	}
 	h.mu.RUnlock()
+}
+
+// broadcastParallel hands a copy or a prepared message to the fan-out workers,
+// which write each subscriber under its mutex and deadline like broadcast
+func (h *mawsConnHub) broadcastParallel(from *maws.Conn, typ maws.MessageType, data []byte) {
+	var write func(*maws.Conn) error
+	if h.prepared {
+		var err error
+		if write, err = mawsPrepare(typ, data); err != nil {
+			return
+		}
+	} else {
+		owned := bytes.Clone(data)
+		write = func(c *maws.Conn) error { return c.WriteMessage(typ, owned) }
+	}
+	h.fan.publish(from, func(c *maws.Conn, wmu *sync.Mutex) error {
+		wmu.Lock()
+		defer wmu.Unlock()
+		_ = c.SetWriteDeadline(time.Now().Add(5 * time.Second))
+		return write(c)
+	})
 }

@@ -3,6 +3,7 @@
 package srv
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"net"
@@ -46,6 +47,8 @@ func (a mawsEngine) Caps() Caps {
 		SafeCrossGoroutineWrite: true,
 		PracticalMaxConns:       0,
 		PreparedBroadcast:       mawsPrepared,
+		ParallelFanout:          mawsParallelFanout(),
+		BroadcastProbe:          true,
 		Notes:                   []string{"permessage-deflate sends raw data when compression does not shrink the message", "event-loop: reuses read buffers (no user-space read copy) - disclosed architectural advantage"},
 	}
 }
@@ -64,7 +67,14 @@ func (a mawsEngine) ServeEcho(ln net.Listener, opt Options) (Handle, error) {
 }
 
 func (a mawsEngine) ServeBroadcast(ln net.Listener, opt Options) (Handle, error) {
-	return a.serve(ln, opt, &mawsEngineHub{conns: map[*maws.Conn]struct{}{}, prepared: opt.Broadcast == result.BroadcastPrepared})
+	if err := refuseFanout(a.Caps(), ln, opt); err != nil {
+		return nil, err
+	}
+	hub := &mawsEngineHub{conns: map[*maws.Conn]struct{}{}, prepared: opt.Broadcast == result.BroadcastPrepared}
+	if opt.Fanout != nil {
+		hub.fan = newFanoutHub[*maws.Conn, struct{}](opt.Fanout)
+	}
+	return a.serve(ln, opt, hub)
 }
 
 func (a mawsEngine) ServeIdle(ln net.Listener, opt Options) (Handle, error) {
@@ -203,21 +213,38 @@ type mawsEngineHub struct {
 	mu       sync.RWMutex
 	conns    map[*maws.Conn]struct{}
 	prepared bool
+	fan      *fanoutHub[*maws.Conn, struct{}] // parallel fan-out membership; nil writes serially
 }
 
 func (h *mawsEngineHub) HandleOpen(c *maws.Conn) {
+	if h.fan != nil {
+		h.fan.join(c, struct{}{})
+		return
+	}
 	h.mu.Lock()
 	h.conns[c] = struct{}{}
 	h.mu.Unlock()
 }
 
 func (h *mawsEngineHub) HandleClose(c *maws.Conn, _ error) {
+	if h.fan != nil {
+		h.fan.leave(c)
+		return
+	}
 	h.mu.Lock()
 	delete(h.conns, c)
 	h.mu.Unlock()
 }
 
 func (h *mawsEngineHub) Handle(from *maws.Conn, typ maws.MessageType, data []byte) error {
+	if typ == maws.Text {
+		// A probe leaves the membership before its echo, so it never receives a broadcast published after the echo
+		h.HandleClose(from, nil)
+		return from.WriteMessage(typ, data)
+	}
+	if h.fan != nil {
+		return h.handleParallel(from, typ, data)
+	}
 	if h.prepared {
 		return h.handlePrepared(from, typ, data)
 	}
@@ -244,6 +271,24 @@ func (h *mawsEngineHub) handlePrepared(from *maws.Conn, typ maws.MessageType, da
 		}
 	}
 	h.mu.RUnlock()
+	return nil
+}
+
+// handleParallel hands the message to the fan-out workers. Data is valid only
+// for this call, so the workers get a copy or a prepared message.
+func (h *mawsEngineHub) handleParallel(from *maws.Conn, typ maws.MessageType, data []byte) error {
+	var send func(*maws.Conn, struct{}) error
+	if h.prepared {
+		write, err := mawsPrepare(typ, data)
+		if err != nil {
+			return err
+		}
+		send = func(c *maws.Conn, _ struct{}) error { return write(c) }
+	} else {
+		owned := bytes.Clone(data)
+		send = func(c *maws.Conn, _ struct{}) error { return c.WriteMessage(typ, owned) }
+	}
+	h.fan.publish(from, send)
 	return nil
 }
 

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
 	"os"
 	"strconv"
@@ -392,11 +393,23 @@ func applicable(a srv.Adapter, c result.Cell) (bool, string) {
 // broadcastApplicable skips the prepared method for adapters without an
 // equivalent facility instead of scoring WriteMessage under its name
 func broadcastApplicable(a srv.Adapter, c result.Cell) (bool, string) {
-	if c.Workload == "broadcast" && c.BroadcastMethod == result.BroadcastPrepared && a.Caps().PreparedBroadcast == "" {
+	if c.Workload != "broadcast" {
+		return true, ""
+	}
+	if c.BroadcastMethod == result.BroadcastPrepared && a.Caps().PreparedBroadcast == "" {
 		if why := a.Caps().NoPreparedBroadcast; why != "" {
 			return false, "no prepared broadcast facility: " + why
 		}
 		return false, "no prepared broadcast facility"
+	}
+	if c.BroadcastFanout != "" && c.BroadcastFanout != result.BroadcastFanoutSerial {
+		method := cmp.Or(c.BroadcastMethod, result.BroadcastWriteMessage)
+		if ok, why := a.Caps().ParallelFanoutFor(method); !ok {
+			return false, "no parallel fan-out for " + method + ": " + why
+		}
+	}
+	if c.BroadcastProbes > 0 && !a.Caps().BroadcastProbe {
+		return false, "no broadcast probe echo"
 	}
 	return true, ""
 }

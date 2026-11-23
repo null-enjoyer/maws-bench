@@ -1,6 +1,7 @@
 package srv
 
 import (
+	"bytes"
 	"net"
 	"net/http"
 	"sync"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/lesismal/nbio/nbhttp"
 	"github.com/lesismal/nbio/nbhttp/websocket"
+	"github.com/null-enjoyer/maws-bench/internal/result"
 )
 
 func init() { Register(nbioAdapter{}) }
@@ -26,6 +28,9 @@ func (nbioAdapter) Caps() Caps {
 		Deflate:                 stdlibDeflate(0),
 		CanStream:               false,
 		SafeCrossGoroutineWrite: true,
+		ParallelFanout:          []string{result.BroadcastWriteMessage},
+		NoParallelFanout:        "nbio has no prepared broadcast facility",
+		BroadcastProbe:          true,
 		Notes: []string{
 			"epoll event loop (nbhttp.Engine pollers + Upgrader OnMessage); no goroutine-per-conn",
 			"serves on the caller's listener via the engine Listen hook (no rebind)",
@@ -76,8 +81,14 @@ func (a nbioAdapter) ServeEcho(ln net.Listener, opt Options) (Handle, error) {
 }
 
 func (a nbioAdapter) ServeBroadcast(ln net.Listener, opt Options) (Handle, error) {
+	if err := refuseFanout(a.Caps(), ln, opt); err != nil {
+		return nil, err
+	}
 	live := &atomic.Int64{}
 	hub := &nbioHub{conns: map[*websocket.Conn]struct{}{}}
+	if opt.Fanout != nil {
+		hub.fan = newFanoutHub[*websocket.Conn, struct{}](opt.Fanout)
+	}
 	u := a.upgrader(opt)
 	u.OnOpen(func(c *websocket.Conn) { hub.add(c); live.Add(1) })
 	u.OnClose(func(c *websocket.Conn, _ error) { hub.remove(c); live.Add(-1) })
@@ -134,15 +145,24 @@ func (h *nbioHandle) Close() error { h.engine.Stop(); return nil }
 type nbioHub struct {
 	mu    sync.RWMutex
 	conns map[*websocket.Conn]struct{}
+	fan   *fanoutHub[*websocket.Conn, struct{}] // parallel fan-out membership; nil writes serially
 }
 
 func (h *nbioHub) add(c *websocket.Conn) {
+	if h.fan != nil {
+		h.fan.join(c, struct{}{})
+		return
+	}
 	h.mu.Lock()
 	h.conns[c] = struct{}{}
 	h.mu.Unlock()
 }
 
 func (h *nbioHub) remove(c *websocket.Conn) {
+	if h.fan != nil {
+		h.fan.leave(c)
+		return
+	}
 	h.mu.Lock()
 	delete(h.conns, c)
 	h.mu.Unlock()
@@ -151,6 +171,21 @@ func (h *nbioHub) remove(c *websocket.Conn) {
 // broadcast fans out to all but the sender with a 5s write deadline; nbio closes
 // a connection whose deadline elapses before its buffer drains
 func (h *nbioHub) broadcast(from *websocket.Conn, mt websocket.MessageType, data []byte) {
+	if mt == websocket.TextMessage {
+		// A probe leaves the membership before its echo
+		h.remove(from)
+		_ = from.SetWriteDeadline(time.Now().Add(5 * time.Second))
+		_ = from.WriteMessage(mt, data)
+		return
+	}
+	if h.fan != nil {
+		owned := bytes.Clone(data)
+		h.fan.publish(from, func(c *websocket.Conn, _ struct{}) error {
+			_ = c.SetWriteDeadline(time.Now().Add(5 * time.Second))
+			return c.WriteMessage(mt, owned)
+		})
+		return
+	}
 	h.mu.RLock()
 	for c := range h.conns {
 		if c == from {

@@ -1,6 +1,7 @@
 package srv
 
 import (
+	"bytes"
 	"errors"
 	"math"
 	"net"
@@ -34,6 +35,8 @@ func (fibAdapter) Caps() Caps {
 		Deflate:                 stdlibDeflate(0),
 		SafeCrossGoroutineWrite: true,
 		PreparedBroadcast:       "fib websocket.NewPreparedMessage + Connection.WritePreparedMessage (shared frame queue)",
+		ParallelFanout:          []string{result.BroadcastWriteMessage, result.BroadcastPrepared},
+		BroadcastProbe:          true,
 		Notes: []string{
 			"native event loops and shared adaptive worker pool; no goroutine per idle connection",
 			"whole-message callbacks; native engine, buffer and backpressure defaults",
@@ -49,6 +52,9 @@ func (a fibAdapter) ServeEcho(ln net.Listener, opt Options) (Handle, error) {
 }
 
 func (a fibAdapter) ServeBroadcast(ln net.Listener, opt Options) (Handle, error) {
+	if err := refuseFanout(a.Caps(), ln, opt); err != nil {
+		return nil, err
+	}
 	return a.serve(ln, opt, fibBroadcast)
 }
 
@@ -61,21 +67,20 @@ func (fibAdapter) serve(ln net.Listener, opt Options, mode fibMode) (Handle, err
 	var hub *fibHub
 	if mode == fibBroadcast {
 		hub = &fibHub{conns: make(map[*fibws.Connection]struct{}), prepared: opt.Broadcast == result.BroadcastPrepared}
+		if opt.Fanout != nil {
+			hub.fan = newFanoutHub[*fibws.Connection, struct{}](opt.Fanout)
+		}
 	}
 	handler := fibws.HandlerFuncs{
 		Open: func(c *fibws.Connection, _ *http.Request) {
 			if hub != nil {
-				hub.mu.Lock()
-				hub.conns[c] = struct{}{}
-				hub.mu.Unlock()
+				hub.add(c)
 			}
 			live.Add(1)
 		},
 		Close: func(c *fibws.Connection, _ uint16, _ string, _ error) {
 			if hub != nil {
-				hub.mu.Lock()
-				delete(hub.conns, c)
-				hub.mu.Unlock()
+				hub.remove(c)
 			}
 			live.Add(-1)
 		},
@@ -173,9 +178,40 @@ type fibHub struct {
 	mu       sync.RWMutex
 	conns    map[*fibws.Connection]struct{}
 	prepared bool
+	fan      *fanoutHub[*fibws.Connection, struct{}] // parallel fan-out membership; nil writes serially
+}
+
+func (h *fibHub) add(c *fibws.Connection) {
+	if h.fan != nil {
+		h.fan.join(c, struct{}{})
+		return
+	}
+	h.mu.Lock()
+	h.conns[c] = struct{}{}
+	h.mu.Unlock()
+}
+
+func (h *fibHub) remove(c *fibws.Connection) {
+	if h.fan != nil {
+		h.fan.leave(c)
+		return
+	}
+	h.mu.Lock()
+	delete(h.conns, c)
+	h.mu.Unlock()
 }
 
 func (h *fibHub) broadcast(from *fibws.Connection, opcode fibws.Opcode, data []byte) {
+	if opcode == fibws.Text {
+		// A probe leaves the membership before its echo
+		h.remove(from)
+		_ = from.WriteMessage(opcode, data)
+		return
+	}
+	if h.fan != nil {
+		h.broadcastParallel(from, opcode, data)
+		return
+	}
 	if h.prepared {
 		h.broadcastPrepared(from, opcode, data)
 		return
@@ -203,4 +239,21 @@ func (h *fibHub) broadcastPrepared(from *fibws.Connection, opcode fibws.Opcode, 
 			_ = c.WritePreparedMessage(pm)
 		}
 	}
+}
+
+// broadcastParallel hands a copy or a prepared message to the fan-out workers.
+// The callback's data is not retained past the call.
+func (h *fibHub) broadcastParallel(from *fibws.Connection, opcode fibws.Opcode, data []byte) {
+	var send func(*fibws.Connection, struct{}) error
+	if h.prepared {
+		pm, err := fibws.NewPreparedMessage(opcode, data)
+		if err != nil {
+			return
+		}
+		send = func(c *fibws.Connection, _ struct{}) error { return c.WritePreparedMessage(pm) }
+	} else {
+		owned := bytes.Clone(data)
+		send = func(c *fibws.Connection, _ struct{}) error { return c.WriteMessage(opcode, owned) }
+	}
+	h.fan.publish(from, send)
 }

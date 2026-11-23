@@ -26,6 +26,7 @@ type Snap struct {
 	WireWrite       uint64             `json:"wire_written"`               // bytes written to the wire, if a provider is set
 	// KeepAlive samples workload sockets; control-plane sockets are excluded
 	KeepAlive *metric.KeepAliveSample `json:"keepalive,omitempty"`
+	Fanout    *metric.FanoutStats     `json:"fanout,omitempty"` // parallel broadcast workers, if a provider is set
 }
 
 // LiveSample reports connection count availability without sampling runtime memory
@@ -48,6 +49,7 @@ type Providers struct {
 	Engine       *cpuset.EngineRuntime
 	Live         func() int                    // current live connection count
 	Wire         func() (read, written uint64) // cumulative wire byte counters
+	Fanout       func() metric.FanoutStats     // parallel broadcast worker counters
 }
 
 // Server is the running control-plane HTTP listener
@@ -80,6 +82,10 @@ func Serve(addr string, p Providers) (*Server, error) {
 		}
 		if p.Wire != nil {
 			s.WireRead, s.WireWrite = p.Wire()
+		}
+		if p.Fanout != nil {
+			fanout := p.Fanout()
+			s.Fanout = &fanout
 		}
 		return s
 	}

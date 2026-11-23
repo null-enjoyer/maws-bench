@@ -128,6 +128,9 @@ func (a gobwas) ServeEcho(ln net.Listener, opt Options) (Handle, error) {
 }
 
 func (a gobwas) ServeBroadcast(ln net.Listener, opt Options) (Handle, error) {
+	if err := refuseFanout(a.Caps(), ln, opt); err != nil {
+		return nil, err
+	}
 	hub := &gobwasHub{conns: map[net.Conn]*gobwasSub{}}
 	return a.serve(ln, opt, func(c net.Conn, rw *bufio.ReadWriter, f *gobwasFlate) {
 		hub.add(c, f != nil)

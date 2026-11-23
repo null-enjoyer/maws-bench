@@ -114,11 +114,28 @@ func (broadcastDriver) Run(wsURL string, ctrl *control.Client, p Params) (result
 		closeResp(resp)
 		subs = append(subs, c)
 	}
+	var probes []loadConn
+	if p.Probes > 0 {
+		// Probes leave the membership before the publisher exists, so no publish can target them
+		var err error
+		probes, err = dialBroadcastProbes(wsURL, p.Compress, srcIPs[0], p.Probes)
+		if err != nil {
+			p.observePhase(PhaseTeardown)
+			closeAll(subs)
+			var failures failureStage
+			failures.record(err)
+			return result.Result{Status: result.Fail, Reason: err.Error(), Broadcast: &result.BroadcastAccounting{
+				EffectiveRate: rate,
+				ErrorSamples:  failures.appendSamples(nil, "probe_dial"),
+			}}, nil
+		}
+	}
 	pub, pubResp, err := dial(wsURL, p.Compress, srcIPs[0])
 	if err != nil {
 		closeResp(pubResp)
 		p.observePhase(PhaseTeardown)
 		closeAll(subs)
+		closeAll(probes)
 		var failures failureStage
 		failures.record(err)
 		return result.Result{Status: result.Fail, Reason: "pub dial: " + err.Error(), Broadcast: &result.BroadcastAccounting{
@@ -128,15 +145,20 @@ func (broadcastDriver) Run(wsURL string, ctrl *control.Client, p Params) (result
 		}}, nil
 	}
 	closeResp(pubResp)
-	return runBroadcast(subs, pub, negExt, ctrl, p)
+	return runBroadcastProbed(subs, probes, pub, negExt, ctrl, p)
 }
 
-// runBroadcast owns the connected publisher and subscribers until all I/O joins
-func runBroadcast(subs []loadConn, pub loadConn, negExt string, ctrl *control.Client, p Params) (res result.Result, runErr error) {
+func runBroadcast(subs []loadConn, pub loadConn, negExt string, ctrl *control.Client, p Params) (result.Result, error) {
+	return runBroadcastProbed(subs, nil, pub, negExt, ctrl, p)
+}
+
+// runBroadcastProbed owns the connected publisher, subscribers and probes until all I/O joins
+func runBroadcastProbed(subs, probeConns []loadConn, pub loadConn, negExt string, ctrl *control.Client, p Params) (res result.Result, runErr error) {
 	entries, journalBytes, err := broadcastJournalSize(len(subs), p)
 	if err != nil {
 		p.observePhase(PhaseTeardown)
 		closeAll(subs)
+		closeAll(probeConns)
 		_ = pub.Close()
 		return result.Result{Status: result.Fail, Reason: err.Error(), Broadcast: &result.BroadcastAccounting{
 			EffectiveRate: p.Rate, JournalLimitBytes: broadcastJournalLimit,
@@ -154,7 +176,7 @@ func runBroadcast(subs []loadConn, pub loadConn, negExt string, ctrl *control.Cl
 	var deliveredInWindow atomic.Int64
 	var deliveredDuringDrain atomic.Int64
 	var readErrors, writeErrors failureStage
-	var invalidDeliveries atomic.Int64
+	var invalidDeliveries, duplicateDeliveries, reorderedDeliveries atomic.Int64
 	receivedPerSub := make([]int64, len(subs))
 	var wg sync.WaitGroup
 	stop := make(chan struct{})
@@ -196,6 +218,11 @@ func runBroadcast(subs []loadConn, pub loadConn, negExt string, ctrl *control.Cl
 				}
 				if sent <= lastSent {
 					invalidDeliveries.Add(1)
+					if sent == lastSent {
+						duplicateDeliveries.Add(1)
+					} else {
+						reorderedDeliveries.Add(1)
+					}
 					continue
 				}
 				lastSent = sent
@@ -218,6 +245,11 @@ func runBroadcast(subs []loadConn, pub loadConn, negExt string, ctrl *control.Cl
 	measureEnd = measureStart.Add(p.Duration)
 	startNanos, endNanos = measureStart.UnixNano(), measureEnd.UnixNano()
 	scheduledPublishes := broadcastPublishesBefore(measureEnd.Sub(t0), p.Rate) - broadcastPublishesBefore(measureStart.Sub(t0), p.Rate)
+	var probes *broadcastProbeSet
+	if len(probeConns) > 0 {
+		probes = newBroadcastProbeSet(probeConns, p.Duration)
+		probes.start(t0, measureStart, measureEnd)
+	}
 	close(readersReady)
 
 	// Single publisher goroutine so the main goroutine can snapshot at window edges without stalling the send grid
@@ -290,6 +322,10 @@ func runBroadcast(subs []loadConn, pub loadConn, negExt string, ctrl *control.Cl
 		stopPublishing()
 		closePublisher()
 		stopSubscribers()
+		if probes != nil {
+			probes.close()
+			probes.wait(0)
+		}
 		<-pubDone
 		wg.Wait()
 		if res.Broadcast == nil {
@@ -301,6 +337,9 @@ func runBroadcast(subs []loadConn, pub loadConn, negExt string, ctrl *control.Cl
 		res.Broadcast.PublisherWriteErrors = writeErrors.count.Load()
 		res.Broadcast.ErrorSamples = readErrors.appendSamples(nil, "subscriber_read")
 		res.Broadcast.ErrorSamples = writeErrors.appendSamples(res.Broadcast.ErrorSamples, "publisher_write")
+		if probes != nil {
+			res.Broadcast.ErrorSamples = probes.failures.appendSamples(res.Broadcast.ErrorSamples, "probe")
+		}
 	}()
 
 	// Snapshot exactly at the measured-window start so memory/alloc deltas exclude server cold-start
@@ -360,6 +399,10 @@ func runBroadcast(subs []loadConn, pub loadConn, negExt string, ctrl *control.Cl
 		closePublisher()
 		<-pubDone
 	}
+	// Probes finish their last in-window echo within the drain cap
+	if probes != nil {
+		probes.wait(max(time.Until(measureEnd.Add(broadcastDrainCap)), 0))
+	}
 	teardown()
 	stopSubscribers()
 	wg.Wait()
@@ -370,11 +413,19 @@ func runBroadcast(subs []loadConn, pub loadConn, negExt string, ctrl *control.Cl
 
 	deliveries := delivered.Load()
 	var incompleteSubscribers int
+	var lostDeliveries int64
+	minReceived, maxReceived := int64(-1), int64(0)
 	for _, received := range receivedPerSub {
 		if received != publishes {
 			incompleteSubscribers++
 		}
+		lostDeliveries += max(publishes-received, 0)
+		if minReceived < 0 || received < minReceived {
+			minReceived = received
+		}
+		maxReceived = max(maxReceived, received)
 	}
+	minReceived = max(minReceived, 0)
 
 	merged := metric.NewHist(1, 60e9, 3)
 	var journalOverflows int64
@@ -422,7 +473,16 @@ func runBroadcast(subs []loadConn, pub loadConn, negExt string, ctrl *control.Cl
 			PublisherWriteErrors:  writeErrors.count.Load(),
 			InvalidDeliveries:     invalidDeliveries.Load(),
 			IncompleteSubscribers: incompleteSubscribers,
+			DuplicateDeliveries:   duplicateDeliveries.Load(),
+			ReorderedDeliveries:   reorderedDeliveries.Load(),
+			LostDeliveries:        lostDeliveries,
+			MinSubscriberReceived: minReceived,
+			MaxSubscriberReceived: maxReceived,
 		},
+	}
+	res.Broadcast.ServerFanout = s1.Fanout
+	if probes != nil {
+		res.Broadcast.Probe = probes.results()
 	}
 	attr := metric.Attribute(s0.Mem, s1.Mem, deliveries)
 	res.BytesPerOp = attr.BytesPerOp
@@ -460,6 +520,10 @@ func runBroadcast(subs []loadConn, pub loadConn, negExt string, ctrl *control.Cl
 	case res.Broadcast.SubscriberReadErrors > 0:
 		res.Status = result.Fail
 		res.Reason = fmt.Sprintf("%d subscribers failed before teardown", res.Broadcast.SubscriberReadErrors)
+	case probes != nil && (res.Broadcast.Probe.Errors > 0 || res.Broadcast.Probe.Stray > 0 || res.Broadcast.Probe.Echoed != res.Broadcast.Probe.Sent):
+		pr := res.Broadcast.Probe
+		res.Status = result.Fail
+		res.Reason = fmt.Sprintf("probes: %d of %d echoes, %d stray messages, %d errors", pr.Echoed, pr.Sent, pr.Stray, pr.Errors)
 	case deliveries == 0:
 		res.Status = result.Fail
 		res.Reason = "zero deliveries"

@@ -391,3 +391,53 @@ func TestBroadcastMethodSeparatesRowsAndKeepsHistoricalKey(t *testing.T) {
 		t.Fatalf("write-message and prepared compared: %v %s %v", regressed, msg, err)
 	}
 }
+
+// TestBroadcastFanoutSeparatesRows keeps serial, parallel and probed broadcast
+// cells in their own rows and regress keys, and names the fan-out in labels
+func TestBroadcastFanoutSeparatesRows(t *testing.T) {
+	base := result.Cell{Lib: "maws-engine", Workload: "broadcast", Size: 256, Conns: 50000, Rate: 1, BroadcastMethod: result.BroadcastWriteMessage}
+	var results []result.Result
+	for _, variant := range []struct {
+		fanout string
+		queue  int
+		probes int
+	}{{"", 0, 0}, {result.BroadcastFanoutSerial, 0, 0}, {"parallel-8", 16, 0}, {"parallel-4", 16, 0}, {"parallel-8", 32, 0}, {"parallel-8", 16, 16}} {
+		c := base
+		c.BroadcastFanout, c.BroadcastFanoutQueue, c.BroadcastProbes = variant.fanout, variant.queue, variant.probes
+		results = append(results, result.Result{Cell: c})
+	}
+	if strings.Contains(cellKey(base), "fanout=") {
+		t.Fatalf("unrecorded fan-out changed the key: %s", cellKey(base))
+	}
+	summaries := aggregate(results)
+	rows, varying := buildRows(summaries)
+	if len(summaries) != len(results) || len(rows) != len(results) || !varying["broadcast_method"] {
+		t.Fatalf("merged fan-out methods: %d summaries, %d rows", len(summaries), len(rows))
+	}
+	labels := map[string]bool{}
+	for _, row := range rows {
+		labels[rowLabel(row.cell, varying)] = true
+	}
+	if len(labels) != len(results) {
+		t.Fatalf("indistinguishable labels: %v", labels)
+	}
+	parallel := results[2].Cell
+	if m := methodSuffix(parallel); !strings.Contains(m, "parallel-8 (queue 16) fan-out") {
+		t.Fatalf("regress suffix %q omits the fan-out", m)
+	}
+	notes := strings.Join(projectFootnotes([]CellSummary{{Cell: parallel}}).Asymmetries, " ")
+	if !strings.Contains(notes, "parallel-8 fan-out") || !strings.Contains(notes, "returns after enqueuing") {
+		t.Fatalf("footnotes omit the fan-out contract: %s", notes)
+	}
+	path := func(c result.Cell) string {
+		p := filepath.Join(t.TempDir(), "summary.json")
+		s := CellSummary{Cell: c, Metrics: map[string]stat.Summary{"msgs_per_sec": {Median: 1, CILo: 1, CIHi: 1}}}
+		if err := writeSummaryJSON(p, []CellSummary{s}); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	if regressed, msg, err := Regress(path(results[1].Cell), path(parallel), 5); err != nil || regressed || !strings.Contains(msg, "no comparable cells") {
+		t.Fatalf("serial and parallel compared: %v %s %v", regressed, msg, err)
+	}
+}

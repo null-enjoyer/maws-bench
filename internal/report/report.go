@@ -228,7 +228,7 @@ func writeSummaryCSV(path string, summaries []CellSummary) error {
 	defer w.Flush()
 
 	header := []string{
-		"lib", "workload", "payload", "size", "conns", "rate", "compress", "pacing", "compression_settings", "latency_method", "idle_tcp_keepalive", "engine_method", "echo_method", "churn_method", "placement", "broadcast_method",
+		"lib", "workload", "payload", "size", "conns", "rate", "compress", "pacing", "compression_settings", "latency_method", "idle_tcp_keepalive", "engine_method", "echo_method", "churn_method", "placement", "broadcast_method", "broadcast_fanout", "broadcast_probes",
 		"status", "reps", "n_skip", "n_fail", "n_client_bound", "n_server_saturated",
 		"metric", "n", "dropped", "median", "mean", "stddev",
 		"min", "max", "iqr", "ci_lo", "ci_hi", "cv", "noisy",
@@ -240,7 +240,7 @@ func writeSummaryCSV(path string, summaries []CellSummary) error {
 		base := []string{
 			s.Cell.Lib, s.Cell.Workload, s.Cell.Payload, itoa(s.Cell.Size),
 			itoa(s.Cell.Conns), itoa(s.Cell.Rate), strconv.FormatBool(s.Cell.Compress), s.Cell.Pacing, compressionKey(s.Cell), strings.TrimPrefix(latencyMethodKey(s.Cell), "|"),
-			s.Cell.IdleTCPKeepAlive, engineMethod(s.Cell), echoMethod(s.Cell), churnMethodLabel(s.Cell), placementMethod(s.Cell), s.Cell.BroadcastMethod,
+			s.Cell.IdleTCPKeepAlive, engineMethod(s.Cell), echoMethod(s.Cell), churnMethodLabel(s.Cell), placementMethod(s.Cell), s.Cell.BroadcastMethod, broadcastFanout(s.Cell), itoa(s.Cell.BroadcastProbes),
 			s.Status, itoa(s.Reps), itoa(s.NSkip), itoa(s.NFail), itoa(s.NClientBound), itoa(s.NServerSat),
 		}
 		if len(s.Metrics) == 0 {
@@ -565,7 +565,7 @@ func buildRows(subs []CellSummary) (rows []rowEntry, varying map[string]bool) {
 		churnMethods[churnMethodKey(r.cell)] = true
 		placements[placementMethod(r.cell)] = true
 		keepAlives[r.cell.ServerTCPKeepAlive] = true
-		broadcasts[r.cell.BroadcastMethod] = true
+		broadcasts[broadcastMethod(r.cell)] = true
 	}
 	if len(payload) > 1 {
 		varying["payload"] = true

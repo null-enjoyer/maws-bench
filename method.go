@@ -20,6 +20,8 @@ type methodSpec struct {
 	Echo      string `yaml:"echo-client,omitempty"`
 	KeepAlive string `yaml:"server-keepalive,omitempty"`
 	Broadcast string `yaml:"broadcast-method,omitempty"`
+	Fanout    string `yaml:"broadcast-fanout,omitempty"`
+	Probes    string `yaml:"broadcast-probes,omitempty"`
 }
 
 func (s *methodSpec) engineFlags(fs *flag.FlagSet) {
@@ -35,6 +37,11 @@ func (s *methodSpec) serverFlags(fs *flag.FlagSet) {
 
 func (s *methodSpec) broadcastFlag(fs *flag.FlagSet) {
 	fs.StringVar(&s.Broadcast, "broadcast-method", "", "broadcast fan-out: write-message (default; WriteMessage per subscriber) or prepared (the adapter's prepared or broadcaster facility; adapters without one skip)")
+	fs.StringVar(&s.Fanout, "broadcast-fanout", "", "broadcast write placement: serial (default; every subscriber in the publisher's handler) or parallel-N (N persistent application workers over disjoint recipient groups; adapters without it skip)")
+}
+
+func (s *methodSpec) broadcastProbeFlag(fs *flag.FlagSet) {
+	fs.StringVar(&s.Probes, "broadcast-probes", "", "non-subscriber echo probe connections timed during broadcast (default 0; adapters without the probe echo skip)")
 }
 
 func (s *methodSpec) echoFlag(fs *flag.FlagSet) {
@@ -51,6 +58,8 @@ type benchmarkMethod struct {
 	engine    result.EngineMethod
 	echo      string
 	broadcast string
+	fanout    string
+	probes    int
 }
 
 func resolveMethod(flags, preset methodSpec) (benchmarkMethod, error) {
@@ -81,6 +90,17 @@ func resolveMethod(flags, preset methodSpec) (benchmarkMethod, error) {
 	m.broadcast = cmp.Or(flags.Broadcast, preset.Broadcast, result.BroadcastWriteMessage)
 	if m.broadcast != result.BroadcastWriteMessage && m.broadcast != result.BroadcastPrepared {
 		return m, fmt.Errorf("--broadcast-method %q invalid (want write-message or prepared)", m.broadcast)
+	}
+	m.fanout = cmp.Or(flags.Fanout, preset.Fanout, result.BroadcastFanoutSerial)
+	if _, err := result.BroadcastFanoutWorkers(m.fanout); err != nil {
+		return m, fmt.Errorf("--broadcast-fanout: %w", err)
+	}
+	if probes := cmp.Or(flags.Probes, preset.Probes, "0"); probes != "0" {
+		n, err := strconv.Atoi(probes)
+		if err != nil || n < 0 || n > result.MaxBroadcastProbes {
+			return m, fmt.Errorf("--broadcast-probes %q invalid (want 0 to %d)", probes, result.MaxBroadcastProbes)
+		}
+		m.probes = n
 	}
 	m.churn = cmp.Or(flags.Churn, preset.Churn, result.ChurnAdmissionWindow)
 	if m.churn != result.ChurnAdmissionWindow && m.churn != result.ChurnReadyWorkers {
@@ -117,6 +137,8 @@ func (m benchmarkMethod) settings() map[string]string {
 		"churn-timing":     m.churn,
 		"server-keepalive": m.keepAlive,
 		"broadcast-method": m.broadcast,
+		"broadcast-fanout": m.fanout,
+		"broadcast-probes": strconv.Itoa(m.probes),
 	}
 }
 
@@ -144,6 +166,11 @@ func (m benchmarkMethod) apply(c *result.Cell, loadClient string) error {
 	}
 	if c.Workload == "broadcast" {
 		c.BroadcastMethod = m.broadcast
+		c.BroadcastFanout = m.fanout
+		if workers, _ := result.BroadcastFanoutWorkers(m.fanout); workers > 0 {
+			c.BroadcastFanoutQueue = result.BroadcastFanoutQueueDepth
+		}
+		c.BroadcastProbes = m.probes
 		if a, err := srv.Get(c.Lib); err == nil && m.broadcast == result.BroadcastPrepared {
 			c.BroadcastFacility = a.Caps().PreparedBroadcast
 			c.BroadcastParallel = a.Caps().PreparedParallel

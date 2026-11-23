@@ -1138,7 +1138,7 @@ func projectFootnotes(summaries []CellSummary) FootnotesBlock {
 		if s.Cell.BroadcastMethod == result.BroadcastPrepared {
 			broadcast = s.Cell.Lib + " prepared broadcast uses " + cmp.Or(s.Cell.BroadcastFacility, "an unrecorded facility") + "."
 		}
-		for _, disclosure := range []string{compressionDisclosure(s.Cell), idleTransportDisclosure(s.Cell), engine, echo, broadcast, churnDisclosure(s.Cell)} {
+		for _, disclosure := range []string{compressionDisclosure(s.Cell), idleTransportDisclosure(s.Cell), engine, echo, broadcast, fanoutDisclosure(s.Cell), churnDisclosure(s.Cell)} {
 			if disclosure != "" && !seen[disclosure] {
 				seen[disclosure] = true
 				asym = append(asym, disclosure)
@@ -1263,4 +1263,12 @@ func nonOKStatus(status string) string {
 		return ""
 	}
 	return status
+}
+
+// fanoutDisclosure states what parallel application fan-out changes about delivery
+func fanoutDisclosure(c result.Cell) string {
+	if c.BroadcastFanoutQueue == 0 {
+		return ""
+	}
+	return fmt.Sprintf("Broadcast %s fan-out: the publisher's handler copies or prepares the message and returns after enqueuing it to application workers that each write a disjoint subscriber group, %d queued publishes per worker before the publisher blocks.", c.BroadcastFanout, c.BroadcastFanoutQueue)
 }

@@ -37,6 +37,7 @@ func cmdLoad(args []string) error {
 	phaseAckFD := fs.Int("phase-ack-fd", 0, "ready-worker diagnostic boundary acknowledgement descriptor")
 	phaseFD := fs.Int("phase-fd", 0, "orchestrator lifecycle pipe descriptor")
 	var methodFlags methodSpec
+	methodFlags.broadcastProbeFlag(fs)
 	methodFlags.echoFlag(fs)
 	methodFlags.churnFlag(fs)
 	if err := fs.Parse(args); err != nil {
@@ -111,6 +112,7 @@ func cmdLoad(args []string) error {
 		Warmup:      *warmup,
 		TargetConns: *targetConns,
 		Pacing:      *pacing,
+		Probes:      method.probes,
 	}
 	profilePath := os.Getenv("WSBENCH_LOAD_CPUPROFILE")
 	var profileFile *os.File

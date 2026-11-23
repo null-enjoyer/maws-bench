@@ -1,6 +1,7 @@
 package srv
 
 import (
+	"bytes"
 	"net"
 	"net/http"
 	"sync"
@@ -26,6 +27,9 @@ func (gwsAdapter) Caps() Caps {
 		CanStream:               false,
 		SafeCrossGoroutineWrite: true,
 		PreparedParallel:        true,
+		ParallelFanout:          []string{result.BroadcastWriteMessage},
+		NoParallelFanout:        "gws Broadcaster already writes each subscriber on its own queue goroutine",
+		BroadcastProbe:          true,
 		PreparedBroadcast:       "gws NewBroadcaster + Broadcaster.Broadcast; per-connection write queues run in parallel and the publisher waits for every completion",
 		Notes:                   []string{"goroutine-per-connection ReadLoop with OnMessage callbacks"},
 	}
@@ -65,8 +69,14 @@ func (a gwsAdapter) ServeEcho(ln net.Listener, opt Options) (Handle, error) {
 }
 
 func (a gwsAdapter) ServeBroadcast(ln net.Listener, opt Options) (Handle, error) {
+	if err := refuseFanout(a.Caps(), ln, opt); err != nil {
+		return nil, err
+	}
 	live := &atomic.Int64{}
 	hub := &gwsHub{live: live, conns: map[*gws.Conn]struct{}{}, prepared: opt.Broadcast == result.BroadcastPrepared}
+	if opt.Fanout != nil {
+		hub.fan = newFanoutHub[*gws.Conn, struct{}](opt.Fanout)
+	}
 	return serveGWS(ln, a.upgrader(hub, opt), live)
 }
 
@@ -122,23 +132,52 @@ type gwsHub struct {
 	mu       sync.RWMutex
 	conns    map[*gws.Conn]struct{}
 	prepared bool
+	fan      *fanoutHub[*gws.Conn, struct{}] // parallel fan-out membership; nil writes serially
 }
 
 func (h *gwsHub) OnOpen(socket *gws.Conn) {
-	h.mu.Lock()
-	h.conns[socket] = struct{}{}
-	h.mu.Unlock()
+	h.add(socket)
 	h.live.Add(1)
 }
 
 func (h *gwsHub) OnClose(socket *gws.Conn, err error) {
-	h.mu.Lock()
-	delete(h.conns, socket)
-	h.mu.Unlock()
+	h.remove(socket)
 	h.live.Add(-1)
 }
 
+func (h *gwsHub) add(socket *gws.Conn) {
+	if h.fan != nil {
+		h.fan.join(socket, struct{}{})
+		return
+	}
+	h.mu.Lock()
+	h.conns[socket] = struct{}{}
+	h.mu.Unlock()
+}
+
+func (h *gwsHub) remove(socket *gws.Conn) {
+	if h.fan != nil {
+		h.fan.leave(socket)
+		return
+	}
+	h.mu.Lock()
+	delete(h.conns, socket)
+	h.mu.Unlock()
+}
+
 func (h *gwsHub) OnMessage(socket *gws.Conn, msg *gws.Message) {
+	if msg.Opcode == gws.OpcodeText {
+		// A probe leaves the membership before its echo
+		h.remove(socket)
+		_ = socket.SetWriteDeadline(time.Now().Add(5 * time.Second))
+		_ = socket.WriteMessage(msg.Opcode, msg.Bytes())
+		_ = msg.Close()
+		return
+	}
+	if h.fan != nil {
+		h.broadcastParallel(socket, msg)
+		return
+	}
 	if h.prepared {
 		h.broadcastPrepared(socket, msg)
 		return
@@ -189,4 +228,15 @@ func (h *gwsHub) broadcastPrepared(socket *gws.Conn, msg *gws.Message) {
 	h.mu.RUnlock()
 	done.Wait()
 	_ = b.Close()
+}
+
+// broadcastParallel copies the payload out of the pooled message for the
+// fan-out workers, which write each subscriber with a deadline like OnMessage
+func (h *gwsHub) broadcastParallel(socket *gws.Conn, msg *gws.Message) {
+	op, owned := msg.Opcode, bytes.Clone(msg.Bytes())
+	_ = msg.Close()
+	h.fan.publish(socket, func(c *gws.Conn, _ struct{}) error {
+		_ = c.SetWriteDeadline(time.Now().Add(5 * time.Second))
+		return c.WriteMessage(op, owned)
+	})
 }

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/null-enjoyer/maws-bench/internal/metric"
 	"github.com/null-enjoyer/maws-bench/internal/result"
 	"github.com/null-enjoyer/maws-bench/internal/srv"
 	"go.yaml.in/yaml/v3"
@@ -202,6 +203,95 @@ func TestParallelPreparedFacilityRecorded(t *testing.T) {
 		}
 		if c.BroadcastParallel != parallel {
 			t.Fatalf("%s parallel = %v", lib, c.BroadcastParallel)
+		}
+	}
+}
+
+func TestBroadcastFanoutRecorded(t *testing.T) {
+	m, err := resolveMethod(methodSpec{}, methodSpec{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := m.settings(); s["broadcast-fanout"] != result.BroadcastFanoutSerial || s["broadcast-probes"] != "0" {
+		t.Fatalf("default settings %v", s)
+	}
+	m, err = resolveMethod(methodSpec{Probes: "16"}, methodSpec{Fanout: "parallel-8"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, wl := range []string{"broadcast", "echo"} {
+		c := result.Cell{Lib: "maws-engine", Workload: wl}
+		if err := m.apply(&c, "gorilla"); err != nil {
+			t.Fatal(err)
+		}
+		broadcast := wl == "broadcast"
+		if (c.BroadcastFanout == "parallel-8") != broadcast || (c.BroadcastFanoutQueue == result.BroadcastFanoutQueueDepth) != broadcast || (c.BroadcastProbes == 16) != broadcast {
+			t.Fatalf("%s cell fan-out %q queue %d probes %d", wl, c.BroadcastFanout, c.BroadcastFanoutQueue, c.BroadcastProbes)
+		}
+	}
+	m, _ = resolveMethod(methodSpec{}, methodSpec{})
+	c := result.Cell{Lib: "maws-engine", Workload: "broadcast"}
+	if err := m.apply(&c, "gorilla"); err != nil || c.BroadcastFanout != result.BroadcastFanoutSerial || c.BroadcastFanoutQueue != 0 {
+		t.Fatalf("serial cell %+v %v", c, err)
+	}
+	for _, bad := range []methodSpec{{Fanout: "parallel"}, {Fanout: "parallel-1"}, {Fanout: "parallel-08"}, {Fanout: "parallel-x"}, {Fanout: "auto"}, {Probes: "-1"}, {Probes: "x"}, {Probes: "100000"}} {
+		if _, err := resolveMethod(bad, methodSpec{}); err == nil {
+			t.Fatalf("invalid %+v accepted", bad)
+		}
+	}
+}
+
+func TestBroadcastFanoutSkipsWithoutSupport(t *testing.T) {
+	for _, tc := range []struct {
+		lib, method, fanout string
+		probes              int
+		ok                  bool
+	}{
+		{"maws-engine", result.BroadcastWriteMessage, "parallel-8", 16, true},
+		{"maws-engine", result.BroadcastPrepared, "parallel-8", 0, true},
+		{"gws", result.BroadcastWriteMessage, "parallel-8", 16, true},
+		{"gws", result.BroadcastPrepared, "parallel-8", 0, false},
+		{"gws", result.BroadcastPrepared, result.BroadcastFanoutSerial, 0, true},
+		{"nbio", result.BroadcastWriteMessage, "parallel-4", 0, true},
+		{"coder", result.BroadcastWriteMessage, "parallel-4", 0, false},
+		{"coder", result.BroadcastWriteMessage, result.BroadcastFanoutSerial, 0, true},
+		{"coder", result.BroadcastWriteMessage, result.BroadcastFanoutSerial, 4, false},
+		{"maws-stream", result.BroadcastWriteMessage, "parallel-4", 0, false},
+	} {
+		a, err := srv.Get(tc.lib)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c := result.Cell{Lib: tc.lib, Workload: "broadcast", BroadcastMethod: tc.method, BroadcastFanout: tc.fanout, BroadcastProbes: tc.probes}
+		ok, reason := applicable(a, c)
+		if ok != tc.ok || (!ok && reason == "") {
+			t.Fatalf("%+v: applicable %v %q", tc, ok, reason)
+		}
+	}
+}
+
+func TestVerifyBroadcastMethod(t *testing.T) {
+	parallel := result.Cell{Workload: "broadcast", BroadcastFanout: "parallel-8", BroadcastProbes: 4}
+	serial := result.Cell{Workload: "broadcast", BroadcastFanout: result.BroadcastFanoutSerial}
+	workers := func(n int) *metric.FanoutStats { return &metric.FanoutStats{Workers: n} }
+	probe := func(n int) *result.BroadcastProbeResults { return &result.BroadcastProbeResults{Conns: n} }
+	for _, tc := range []struct {
+		c  result.Cell
+		b  *result.BroadcastAccounting
+		ok bool
+	}{
+		{parallel, &result.BroadcastAccounting{ServerFanout: workers(8), Probe: probe(4)}, true},
+		{parallel, &result.BroadcastAccounting{ServerFanout: workers(4), Probe: probe(4)}, false},
+		{parallel, &result.BroadcastAccounting{Probe: probe(4)}, false},
+		{parallel, &result.BroadcastAccounting{ServerFanout: workers(8)}, false},
+		{parallel, nil, false},
+		{serial, &result.BroadcastAccounting{}, true},
+		{serial, &result.BroadcastAccounting{ServerFanout: workers(8)}, false},
+		{serial, &result.BroadcastAccounting{Probe: probe(1)}, false},
+		{result.Cell{Workload: "broadcast"}, nil, true},
+	} {
+		if err := verifyBroadcast(tc.c, tc.b); (err == nil) != tc.ok {
+			t.Fatalf("%+v %+v: %v", tc.c, tc.b, err)
 		}
 	}
 }

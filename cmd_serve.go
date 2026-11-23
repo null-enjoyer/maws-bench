@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"runtime/pprof"
 	"syscall"
+	"time"
 
 	"github.com/null-enjoyer/maws-bench/internal/control"
 	"github.com/null-enjoyer/maws-bench/internal/cpuset"
@@ -82,11 +83,33 @@ func cmdServe(args []string) error {
 		AutoPong:  d.Archetype() == workload.ArchIdle,
 		KeepAlive: keepAlive,
 	}
+	var fan *srv.Fanout
 	if d.Archetype() == workload.ArchBroadcast {
 		opt.Broadcast = method.broadcast
 		if opt.Broadcast == result.BroadcastPrepared && a.Caps().PreparedBroadcast == "" {
 			_ = ln.Close()
 			return fmt.Errorf("--lib %s has no prepared broadcast facility", *lib)
+		}
+		workers, _ := result.BroadcastFanoutWorkers(method.fanout)
+		if workers > 0 {
+			if ok, why := a.Caps().ParallelFanoutFor(opt.Broadcast); !ok {
+				_ = ln.Close()
+				return fmt.Errorf("--lib %s has no parallel fan-out for %s: %s", *lib, opt.Broadcast, why)
+			}
+			if fan, err = srv.NewFanout(workers); err != nil {
+				_ = ln.Close()
+				return err
+			}
+			opt.Fanout = fan
+		}
+	}
+	// The workers stop before the server so no publisher stays blocked on a
+	// full queue while the server closes its connections
+	stopFanout := func() {
+		if fan != nil {
+			ctx, cancel := context.WithTimeout(context.Background(), fanoutDrain)
+			fan.Shutdown(ctx)
+			cancel()
 		}
 	}
 
@@ -100,10 +123,14 @@ func cmdServe(args []string) error {
 		h, err = a.ServeIdle(ln, opt)
 	}
 	if err != nil {
+		stopFanout()
 		return fmt.Errorf("serve %s/%s: %w", *lib, *wl, err)
 	}
 
 	providers := control.Providers{Live: h.Live}
+	if fan != nil {
+		providers.Fanout = fan.Stats
+	}
 	if engine, ok := h.(interface{ EngineShards() int }); ok {
 		providers.EngineShards = engine.EngineShards()
 	}
@@ -113,6 +140,7 @@ func cmdServe(args []string) error {
 	}
 	ctrlSrv, err := control.Serve("127.0.0.1:0", providers)
 	if err != nil {
+		stopFanout()
 		_ = h.Close()
 		return err
 	}
@@ -136,8 +164,13 @@ func cmdServe(args []string) error {
 	}
 
 	_ = ctrlSrv.Close()
+	stopFanout()
 	return h.Close()
 }
+
+// fanoutDrain bounds how long shutdown lets queued fan-out jobs finish before
+// canceling them
+const fanoutDrain = time.Second
 
 func listenWorkload(keepAlive string) (net.Listener, error) {
 	config, err := srv.ListenConfig(keepAlive)
