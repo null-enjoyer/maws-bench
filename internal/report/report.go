@@ -240,7 +240,7 @@ func writeSummaryCSV(path string, summaries []CellSummary) error {
 		base := []string{
 			s.Cell.Lib, s.Cell.Workload, s.Cell.Payload, itoa(s.Cell.Size),
 			itoa(s.Cell.Conns), itoa(s.Cell.Rate), strconv.FormatBool(s.Cell.Compress), s.Cell.Pacing, compressionKey(s.Cell), strings.TrimPrefix(latencyMethodKey(s.Cell), "|"),
-			s.Cell.IdleTCPKeepAlive, engineMethod(s.Cell), echoMethod(s.Cell), churnMethodLabel(s.Cell), placementMethod(s.Cell), s.Cell.BroadcastMethod, broadcastFanout(s.Cell), itoa(s.Cell.BroadcastProbes),
+			s.Cell.IdleTCPKeepAlive, engineMethod(s.Cell), echoMethod(s.Cell), churnMethodLabel(s.Cell), placementMethod(s.Cell), s.Cell.BroadcastMethod, broadcastFanout(s.Cell), broadcastProbes(s.Cell),
 			s.Status, itoa(s.Reps), itoa(s.NSkip), itoa(s.NFail), itoa(s.NClientBound), itoa(s.NServerSat),
 		}
 		if len(s.Metrics) == 0 {

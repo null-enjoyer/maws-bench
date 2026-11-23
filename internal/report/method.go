@@ -67,7 +67,7 @@ func broadcastMethod(c result.Cell) string {
 		label += " (compress-once plus parallel fan-out)"
 	}
 	if f := broadcastFanout(c); f != "" {
-		label += ", " + f + " fan-out"
+		label += ", " + f + " application fan-out"
 	}
 	if c.BroadcastProbes > 0 {
 		label += fmt.Sprintf(", %d echo probes", c.BroadcastProbes)
@@ -82,6 +82,14 @@ func broadcastFanout(c result.Cell) string {
 		return fmt.Sprintf("%s (queue %d)", c.BroadcastFanout, c.BroadcastFanoutQueue)
 	}
 	return c.BroadcastFanout
+}
+
+// broadcastProbes is empty for cells recorded before fan-out and probes were
+func broadcastProbes(c result.Cell) string {
+	if c.BroadcastFanout == "" {
+		return ""
+	}
+	return itoa(c.BroadcastProbes)
 }
 
 // broadcastAxis keeps a parallel fan-out facility in its own row and cohort, so

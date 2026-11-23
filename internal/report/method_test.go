@@ -422,11 +422,14 @@ func TestBroadcastFanoutSeparatesRows(t *testing.T) {
 		t.Fatalf("indistinguishable labels: %v", labels)
 	}
 	parallel := results[2].Cell
-	if m := methodSuffix(parallel); !strings.Contains(m, "parallel-8 (queue 16) fan-out") {
+	if broadcastProbes(base) != "" || broadcastProbes(results[1].Cell) != "0" {
+		t.Fatalf("CSV probes: historical %q, recorded %q", broadcastProbes(base), broadcastProbes(results[1].Cell))
+	}
+	if m := methodSuffix(parallel); !strings.Contains(m, "parallel-8 (queue 16) application fan-out") {
 		t.Fatalf("regress suffix %q omits the fan-out", m)
 	}
 	notes := strings.Join(projectFootnotes([]CellSummary{{Cell: parallel}}).Asymmetries, " ")
-	if !strings.Contains(notes, "parallel-8 fan-out") || !strings.Contains(notes, "returns after enqueuing") {
+	if !strings.Contains(notes, "parallel-8 application fan-out") || !strings.Contains(notes, "returns after enqueuing") || !strings.Contains(notes, "blocks that loop") {
 		t.Fatalf("footnotes omit the fan-out contract: %s", notes)
 	}
 	path := func(c result.Cell) string {

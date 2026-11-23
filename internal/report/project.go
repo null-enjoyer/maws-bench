@@ -1270,5 +1270,5 @@ func fanoutDisclosure(c result.Cell) string {
 	if c.BroadcastFanoutQueue == 0 {
 		return ""
 	}
-	return fmt.Sprintf("Broadcast %s fan-out: the publisher's handler copies or prepares the message and returns after enqueuing it to application workers that each write a disjoint subscriber group, %d queued publishes per worker before the publisher blocks.", c.BroadcastFanout, c.BroadcastFanoutQueue)
+	return fmt.Sprintf("Broadcast %s application fan-out: the publisher's handler copies or prepares the message and returns after enqueuing it to workers that each write a disjoint subscriber group; after %d queued publishes per worker the publisher blocks, which on an event loop (maws Engine, fib, nbio) blocks that loop inside its callback.", c.BroadcastFanout, c.BroadcastFanoutQueue)
 }
