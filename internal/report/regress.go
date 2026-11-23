@@ -171,7 +171,7 @@ func unmatchedNote(cells []string) string {
 // methodSuffix names the method axes that cellDesc omits
 func methodSuffix(c result.Cell) string {
 	var parts []string
-	for _, m := range []string{engineMethod(c), echoMethod(c), placementMethod(c), keepAliveMethod(c)} {
+	for _, m := range []string{engineMethod(c), echoMethod(c), placementMethod(c), keepAliveMethod(c), broadcastMethod(c)} {
 		if m != "" {
 			parts = append(parts, m)
 		}

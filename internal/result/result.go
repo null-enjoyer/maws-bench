@@ -173,6 +173,7 @@ type Cell struct {
 	Engine             *EngineMethod       `json:"engine,omitempty"`
 	EchoClient         string              `json:"echo_client,omitempty"` // effective loop after size and compression selection
 	EchoLoadLibrary    string              `json:"echo_load_library,omitempty"`
+	BroadcastMethod    string              `json:"broadcast_method,omitempty"`     // broadcast fan-out method; empty when unrecorded
 	LegacyMethod       string              `json:"legacy_method,omitempty"`        // recovered from an archived prototype run
 	IdleTCPKeepAlive   string              `json:"idle_tcp_keepalive,omitempty"`   // empty when the transport policy was not recorded
 	ServerTCPKeepAlive string              `json:"server_tcp_keepalive,omitempty"` // non-idle server accept policy; empty when unrecorded

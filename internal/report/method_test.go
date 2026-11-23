@@ -310,3 +310,45 @@ func TestRegressSeparatesRecordedMethods(t *testing.T) {
 		t.Fatalf("identical recorded method not compared: %v %s %v", regressed, msg, err)
 	}
 }
+
+func TestBroadcastMethodSeparatesRowsAndKeepsHistoricalKey(t *testing.T) {
+	old := result.Cell{Lib: "fib", Workload: "broadcast", Size: 16 << 10, Conns: 1000}
+	key := cellKey(old)
+	var results []result.Result
+	for _, method := range []string{"", result.BroadcastWriteMessage, result.BroadcastPrepared} {
+		c := old
+		c.BroadcastMethod = method
+		results = append(results, result.Result{Cell: c})
+	}
+	if strings.Contains(key, "broadcast=") {
+		t.Fatalf("historical key changed: %s", key)
+	}
+	summaries := aggregate(results)
+	rows, varying := buildRows(summaries)
+	if len(summaries) != 3 || len(rows) != 3 || !varying["broadcast_method"] {
+		t.Fatalf("merged broadcast methods: %d summaries, %d rows", len(summaries), len(rows))
+	}
+	labels := map[string]bool{}
+	for _, row := range rows {
+		labels[rowLabel(row.cell, varying)] = true
+	}
+	if len(labels) != 3 {
+		t.Fatalf("indistinguishable labels: %v", labels)
+	}
+	prepared := results[2].Cell
+	if !strings.Contains(methodSuffix(prepared), "broadcast prepared") {
+		t.Fatalf("regress suffix %q omits the broadcast method", methodSuffix(prepared))
+	}
+	path := func(c result.Cell, rate float64) string {
+		p := filepath.Join(t.TempDir(), "summary.json")
+		s := CellSummary{Cell: c, Metrics: map[string]stat.Summary{"msgs_per_sec": {Median: rate, CILo: rate, CIHi: rate}}}
+		if err := writeSummaryJSON(p, []CellSummary{s}); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	write := results[1].Cell
+	if regressed, msg, err := Regress(path(write, 100), path(prepared, 50), 5); err != nil || regressed || !strings.Contains(msg, "no comparable cells") {
+		t.Fatalf("write-message and prepared compared: %v %s %v", regressed, msg, err)
+	}
+}

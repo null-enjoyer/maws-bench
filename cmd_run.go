@@ -161,6 +161,7 @@ func cmdRun(args []string) (runErr error) {
 	var methodFlags methodSpec
 	methodFlags.engineFlags(fs)
 	methodFlags.serverFlags(fs)
+	methodFlags.broadcastFlag(fs)
 	methodFlags.echoFlag(fs)
 	methodFlags.churnFlag(fs)
 	fs.Usage = func() { runUsage(fs) }

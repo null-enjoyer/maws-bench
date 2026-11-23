@@ -75,6 +75,7 @@ Command-line values override preset values.
 | `--engine-workers` | `auto` | `auto` uses the server process's `runtime.NumCPU()` after placement. A positive integer fixes the count. |
 | `--engine-spin` | `default` | `default` leaves `SpinBudget` unset, so its meaning follows the linked maws. `disabled` parks immediately. A positive integer fixes the budget, such as `128`. |
 | `--server-keepalive` | `adapter-default` | TCP keepalive on accepted non-idle server sockets. `adapter-default` keeps each adapter's behavior: Go's 15 s listener default, but off for fib's native accept. `disabled` (no keepalive setsockopt) and `enabled-15s` (idle/interval 15 s, count 9) apply to every adapter. Idle cells always disable keepalive on both endpoints. |
+| `--broadcast-method` | `write-message` | Broadcast fan-out. `prepared` frames each published message once with the adapter's own facility: maws and Gorilla `PreparedMessage`, fib `PreparedMessage` (shared frame queue) and gws `Broadcaster` (asynchronous per-connection queue). Adapters without one (nbio, coder, gobwas) are skipped. Results record `broadcast_method`. Build with `-tags maws_noprepared` against a maws core without `PreparedMessage`. |
 | `--echo-client` | `baseline` | `small-buffered` uses one Gorilla worker and a reusable read buffer per connection for 1–1024-byte raw echo. Larger and compressed messages use the concurrent baseline. |
 
 The Engine flags apply to both maws Engine adapters. Each Engine result records the settings the

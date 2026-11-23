@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/null-enjoyer/maws-bench/internal/result"
 	"github.com/null-enjoyer/maws-bench/internal/stat"
 )
 
@@ -1132,7 +1133,11 @@ func projectFootnotes(summaries []CellSummary) FootnotesBlock {
 		if echo != "" {
 			echo = "Echo load method: " + echo + "."
 		}
-		for _, disclosure := range []string{compressionDisclosure(s.Cell), idleTransportDisclosure(s.Cell), engine, echo, churnDisclosure(s.Cell)} {
+		broadcast := ""
+		if s.Cell.BroadcastMethod == result.BroadcastPrepared {
+			broadcast = "Prepared broadcast frames each published message once with the adapter's own facility; adapters without one are skipped, not scored with WriteMessage."
+		}
+		for _, disclosure := range []string{compressionDisclosure(s.Cell), idleTransportDisclosure(s.Cell), engine, echo, broadcast, churnDisclosure(s.Cell)} {
 			if disclosure != "" && !seen[disclosure] {
 				seen[disclosure] = true
 				asym = append(asym, disclosure)

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/lxzan/gws"
+	"github.com/null-enjoyer/maws-bench/internal/result"
 )
 
 func init() { Register(gwsAdapter{}) }
@@ -24,6 +25,7 @@ func (gwsAdapter) Caps() Caps {
 		Deflate:                 klauspostDeflate(1),
 		CanStream:               false,
 		SafeCrossGoroutineWrite: true,
+		PreparedBroadcast:       "gws NewBroadcaster + Broadcaster.Broadcast (asynchronous per-connection write queue)",
 		Notes:                   []string{"goroutine-per-connection ReadLoop with OnMessage callbacks"},
 	}
 }
@@ -63,7 +65,7 @@ func (a gwsAdapter) ServeEcho(ln net.Listener, opt Options) (Handle, error) {
 
 func (a gwsAdapter) ServeBroadcast(ln net.Listener, opt Options) (Handle, error) {
 	live := &atomic.Int64{}
-	hub := &gwsHub{live: live, conns: map[*gws.Conn]struct{}{}}
+	hub := &gwsHub{live: live, conns: map[*gws.Conn]struct{}{}, prepared: opt.Broadcast == result.BroadcastPrepared}
 	return serveGWS(ln, a.upgrader(hub, opt), live)
 }
 
@@ -115,9 +117,10 @@ func (h *gwsEcho) OnMessage(socket *gws.Conn, msg *gws.Message) {
 // concurrency-safe, so no per-conn write mutex is needed
 type gwsHub struct {
 	gws.BuiltinEventHandler
-	live  *atomic.Int64
-	mu    sync.RWMutex
-	conns map[*gws.Conn]struct{}
+	live     *atomic.Int64
+	mu       sync.RWMutex
+	conns    map[*gws.Conn]struct{}
+	prepared bool
 }
 
 func (h *gwsHub) OnOpen(socket *gws.Conn) {
@@ -135,6 +138,10 @@ func (h *gwsHub) OnClose(socket *gws.Conn, err error) {
 }
 
 func (h *gwsHub) OnMessage(socket *gws.Conn, msg *gws.Message) {
+	if h.prepared {
+		h.broadcastPrepared(socket, msg)
+		return
+	}
 	data := msg.Bytes()
 	h.mu.RLock()
 	for c := range h.conns {
@@ -157,3 +164,21 @@ type gwsIdle struct {
 func (h *gwsIdle) OnOpen(socket *gws.Conn) { h.live.Add(1) }
 
 func (h *gwsIdle) OnClose(socket *gws.Conn, err error) { h.live.Add(-1) }
+
+// broadcastPrepared compresses once through gws's Broadcaster. Its writes run
+// later on each connection's queue, so the payload is copied out of the pooled
+// message, and the deadline set here covers that queued write.
+func (h *gwsHub) broadcastPrepared(socket *gws.Conn, msg *gws.Message) {
+	b := gws.NewBroadcaster(msg.Opcode, append([]byte(nil), msg.Bytes()...))
+	_ = msg.Close()
+	h.mu.RLock()
+	for c := range h.conns {
+		if c == socket {
+			continue
+		}
+		_ = c.SetWriteDeadline(time.Now().Add(5 * time.Second))
+		_ = b.Broadcast(c, nil)
+	}
+	h.mu.RUnlock()
+	_ = b.Close()
+}

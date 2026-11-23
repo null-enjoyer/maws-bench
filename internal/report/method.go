@@ -56,6 +56,19 @@ func methodAxis(name, value string) string {
 	return "/" + name + "=" + url.QueryEscape(value)
 }
 
+// broadcastMethod names the fan-out method. Empty means unrecorded, which never
+// merges with a recorded method.
+func broadcastMethod(c result.Cell) string {
+	if c.BroadcastMethod == "" {
+		return ""
+	}
+	return "broadcast " + c.BroadcastMethod
+}
+
+func broadcastAxis(c result.Cell) string {
+	return methodAxis("broadcast", c.BroadcastMethod)
+}
+
 func echoAxis(c result.Cell) string {
 	return methodAxis("echo", echoMethod(c))
 }

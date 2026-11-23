@@ -36,6 +36,7 @@ func (a mawsEngine) Caps() Caps {
 		CanStream:               false,
 		SafeCrossGoroutineWrite: true,
 		PracticalMaxConns:       0,
+		PreparedBroadcast:       mawsPrepared,
 		Notes:                   []string{"event-loop: reuses read buffers (no user-space read copy) - disclosed architectural advantage"},
 	}
 }

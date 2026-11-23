@@ -16,6 +16,7 @@ type Options struct {
 	MaxMessageSize int64               // per-message read limit in bytes
 	AutoPong       bool                // automatically reply to pings
 	KeepAlive      string              // server TCP keepalive policy for accepted sockets
+	Broadcast      string              // broadcast fan-out method; empty selects WriteMessage
 }
 
 // Caps declares an adapter's capabilities and any disclosed behavioural
@@ -28,6 +29,7 @@ type Caps struct {
 	CanStream               bool                   // supports streaming reads/writes
 	SafeCrossGoroutineWrite bool                   // writes are safe from multiple goroutines without external locking
 	PracticalMaxConns       int                    // soft connection ceiling (0 = unbounded/unknown)
+	PreparedBroadcast       string                 // facility behind the prepared broadcast method; empty when unsupported
 	Notes                   []string               // free-form disclosures shown in the report footnotes
 }
 

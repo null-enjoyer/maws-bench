@@ -62,6 +62,13 @@ func EffectiveEchoClient(requested string, size int, compress bool) string {
 	return EchoBaseline
 }
 
+// Broadcast fan-out methods. Prepared frames a published message once with the
+// adapter's own prepared or broadcaster facility, never a WriteMessage fallback.
+const (
+	BroadcastWriteMessage = "write-message"
+	BroadcastPrepared     = "prepared"
+)
+
 // Churn timing policies are separate measurement methods, never pooled.
 const (
 	ChurnAdmissionWindow = "admission-window"

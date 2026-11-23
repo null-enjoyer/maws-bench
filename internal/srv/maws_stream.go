@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/null-enjoyer/maws"
+	"github.com/null-enjoyer/maws-bench/internal/result"
 )
 
 func init() {
@@ -37,6 +38,7 @@ func (a mawsStream) Caps() Caps {
 		Deflate:                 mawsDeflate(a.klauspost),
 		CanStream:               true,
 		SafeCrossGoroutineWrite: false,
+		PreparedBroadcast:       mawsPrepared,
 		Notes: []string{
 			"permessage-deflate sends raw data when compression does not shrink the message",
 			"goroutine-per-conn; broadcast uses a per-conn write mutex",
@@ -87,7 +89,7 @@ func (a mawsStream) ServeEcho(ln net.Listener, opt Options) (Handle, error) {
 
 func (a mawsStream) ServeBroadcast(ln net.Listener, opt Options) (Handle, error) {
 	up := a.up(opt)
-	hub := &mawsStreamHub{conns: map[*maws.Conn]*sync.Mutex{}}
+	hub := &mawsStreamHub{conns: map[*maws.Conn]*sync.Mutex{}, prepared: opt.Broadcast == result.BroadcastPrepared}
 	return a.serve(ln, func(live *atomic.Int64, w http.ResponseWriter, r *http.Request) {
 		c, err := up.Upgrade(w, r)
 		if err != nil {
@@ -149,8 +151,9 @@ func (h *mawsStreamHandle) Close() error { return h.hs.Close() }
 // mawsStreamHub tracks broadcast subscribers. Each subscriber's mutex keeps
 // SetWriteDeadline and WriteMessage together.
 type mawsStreamHub struct {
-	mu    sync.RWMutex
-	conns map[*maws.Conn]*sync.Mutex
+	mu       sync.RWMutex
+	conns    map[*maws.Conn]*sync.Mutex
+	prepared bool
 }
 
 func (h *mawsStreamHub) add(c *maws.Conn) {
@@ -168,6 +171,10 @@ func (h *mawsStreamHub) remove(c *maws.Conn) {
 // Fan-out under each conn's write mutex; the 5s write deadline stops a slow
 // consumer stalling the broadcast
 func (h *mawsStreamHub) broadcast(from *maws.Conn, typ maws.MessageType, data []byte) {
+	if h.prepared {
+		h.broadcastPrepared(from, typ, data)
+		return
+	}
 	h.mu.RLock()
 	for c, wmu := range h.conns {
 		if c == from {
@@ -176,6 +183,26 @@ func (h *mawsStreamHub) broadcast(from *maws.Conn, typ maws.MessageType, data []
 		wmu.Lock()
 		_ = c.SetWriteDeadline(time.Now().Add(5 * time.Second))
 		_ = c.WriteMessage(typ, data)
+		wmu.Unlock()
+	}
+	h.mu.RUnlock()
+}
+
+// broadcastPrepared frames the message once, then writes it under each
+// subscriber's mutex and deadline like broadcast
+func (h *mawsStreamHub) broadcastPrepared(from *maws.Conn, typ maws.MessageType, data []byte) {
+	write, err := mawsPrepare(typ, data)
+	if err != nil {
+		return
+	}
+	h.mu.RLock()
+	for c, wmu := range h.conns {
+		if c == from {
+			continue
+		}
+		wmu.Lock()
+		_ = c.SetWriteDeadline(time.Now().Add(5 * time.Second))
+		_ = write(c)
 		wmu.Unlock()
 	}
 	h.mu.RUnlock()

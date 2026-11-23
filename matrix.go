@@ -386,6 +386,15 @@ func applicable(a srv.Adapter, c result.Cell) (bool, string) {
 	if c.Compress && c.Payload == "ramp" {
 		return false, "ramp payload barred from compression cells"
 	}
+	return broadcastApplicable(a, c)
+}
+
+// broadcastApplicable skips the prepared method for adapters without an
+// equivalent facility instead of scoring WriteMessage under its name
+func broadcastApplicable(a srv.Adapter, c result.Cell) (bool, string) {
+	if c.Workload == "broadcast" && c.BroadcastMethod == result.BroadcastPrepared && a.Caps().PreparedBroadcast == "" {
+		return false, "no prepared broadcast facility"
+	}
 	return true, ""
 }
 

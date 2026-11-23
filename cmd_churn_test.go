@@ -21,7 +21,7 @@ import (
 
 func TestChurnLoadChildAcknowledgedAndDisabledDiagnostics(t *testing.T) {
 	bin := filepath.Join(t.TempDir(), "bench")
-	if out, err := exec.Command("go", append(append([]string{"build"}, testBuildTags...), "-o", bin, ".")...).CombinedOutput(); err != nil {
+	if out, err := exec.Command("go", append(append([]string{"build"}, buildTagArgs()...), "-o", bin, ".")...).CombinedOutput(); err != nil {
 		t.Fatalf("build: %s %v", out, err)
 	}
 	var requests atomic.Int64

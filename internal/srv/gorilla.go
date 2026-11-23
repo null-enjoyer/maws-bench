@@ -8,6 +8,7 @@ import (
 	"time"
 
 	gorillaws "github.com/gorilla/websocket"
+	"github.com/null-enjoyer/maws-bench/internal/result"
 )
 
 func init() { Register(gorilla{}) }
@@ -25,6 +26,7 @@ func (gorilla) Caps() Caps {
 		Deflate:                 stdlibDeflate(0),
 		CanStream:               true,
 		SafeCrossGoroutineWrite: false,
+		PreparedBroadcast:       "gorilla NewPreparedMessage + Conn.WritePreparedMessage",
 		Notes:                   []string{"goroutine-per-conn; broadcast uses a per-conn write mutex (gorilla writes are not concurrency-safe)"},
 	}
 }
@@ -64,7 +66,7 @@ func (a gorilla) ServeEcho(ln net.Listener, opt Options) (Handle, error) {
 
 func (a gorilla) ServeBroadcast(ln net.Listener, opt Options) (Handle, error) {
 	up := a.up(opt)
-	hub := &gorillaHub{conns: map[*gorillaws.Conn]*sync.Mutex{}}
+	hub := &gorillaHub{conns: map[*gorillaws.Conn]*sync.Mutex{}, prepared: opt.Broadcast == result.BroadcastPrepared}
 	return a.serve(ln, func(live *atomic.Int64, w http.ResponseWriter, r *http.Request) {
 		c, err := up.Upgrade(w, r, nil)
 		if err != nil {
@@ -129,8 +131,9 @@ func (h *gorillaHandle) Close() error { return h.hs.Close() }
 // gorillaHub tracks broadcast subscribers, each with its own write mutex because
 // gorilla writes are not concurrency-safe
 type gorillaHub struct {
-	mu    sync.RWMutex
-	conns map[*gorillaws.Conn]*sync.Mutex
+	mu       sync.RWMutex
+	conns    map[*gorillaws.Conn]*sync.Mutex
+	prepared bool
 }
 
 func (h *gorillaHub) add(c *gorillaws.Conn) {
@@ -148,6 +151,10 @@ func (h *gorillaHub) remove(c *gorillaws.Conn) {
 // broadcast fans out to all subscribers except the sender under each conn's write
 // mutex; the 5s write deadline stops a slow consumer stalling the fan-out
 func (h *gorillaHub) broadcast(from *gorillaws.Conn, mt int, data []byte) {
+	if h.prepared {
+		h.broadcastPrepared(from, mt, data)
+		return
+	}
 	h.mu.RLock()
 	for c, wmu := range h.conns {
 		if c == from {
@@ -156,6 +163,26 @@ func (h *gorillaHub) broadcast(from *gorillaws.Conn, mt int, data []byte) {
 		wmu.Lock()
 		_ = c.SetWriteDeadline(time.Now().Add(5 * time.Second))
 		_ = c.WriteMessage(mt, data)
+		wmu.Unlock()
+	}
+	h.mu.RUnlock()
+}
+
+// broadcastPrepared frames the message once with gorilla's PreparedMessage, then
+// writes it under each subscriber's mutex and deadline like broadcast
+func (h *gorillaHub) broadcastPrepared(from *gorillaws.Conn, mt int, data []byte) {
+	pm, err := gorillaws.NewPreparedMessage(mt, data)
+	if err != nil {
+		return
+	}
+	h.mu.RLock()
+	for c, wmu := range h.conns {
+		if c == from {
+			continue
+		}
+		wmu.Lock()
+		_ = c.SetWriteDeadline(time.Now().Add(5 * time.Second))
+		_ = c.WritePreparedMessage(pm)
 		wmu.Unlock()
 	}
 	h.mu.RUnlock()

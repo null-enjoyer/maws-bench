@@ -126,3 +126,56 @@ func TestChurnTimingPresetCLIAndChild(t *testing.T) {
 		t.Fatal("invalid churn timing accepted")
 	}
 }
+
+func TestBroadcastMethodRecorded(t *testing.T) {
+	m, err := resolveMethod(methodSpec{}, methodSpec{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.settings()["broadcast-method"] != result.BroadcastWriteMessage {
+		t.Fatalf("default broadcast method %q", m.settings()["broadcast-method"])
+	}
+	m, err = resolveMethod(methodSpec{}, methodSpec{Broadcast: result.BroadcastPrepared})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, wl := range []string{"broadcast", "echo"} {
+		c := result.Cell{Lib: "fib", Workload: wl}
+		if err := m.apply(&c, "gorilla"); err != nil {
+			t.Fatal(err)
+		}
+		want := ""
+		if wl == "broadcast" {
+			want = result.BroadcastPrepared
+		}
+		if c.BroadcastMethod != want {
+			t.Fatalf("%s cell broadcast method %q, want %q", wl, c.BroadcastMethod, want)
+		}
+	}
+	if _, err := resolveMethod(methodSpec{Broadcast: "parallel"}, methodSpec{}); err == nil {
+		t.Fatal("unknown broadcast method accepted")
+	}
+}
+
+func TestPreparedBroadcastSkipsWithoutFacility(t *testing.T) {
+	for _, tc := range []struct {
+		lib    string
+		method string
+		ok     bool
+	}{
+		{"nbio", result.BroadcastPrepared, false},
+		{"gobwas", result.BroadcastPrepared, false},
+		{"nbio", result.BroadcastWriteMessage, true},
+		{"fib", result.BroadcastPrepared, true},
+		{"gws", result.BroadcastPrepared, true},
+	} {
+		a, err := srv.Get(tc.lib)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ok, reason := applicable(a, result.Cell{Lib: tc.lib, Workload: "broadcast", BroadcastMethod: tc.method})
+		if ok != tc.ok || (!ok && reason == "") {
+			t.Fatalf("%s %s: applicable %v %q", tc.lib, tc.method, ok, reason)
+		}
+	}
+}

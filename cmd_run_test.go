@@ -20,7 +20,7 @@ import (
 func TestRunArchiveCapturesCLIOverridesOutsideCheckout(t *testing.T) {
 	root := t.TempDir()
 	bin := filepath.Join(root, "bench-old")
-	build := exec.Command("go", append(append([]string{"build"}, testBuildTags...), "-o", bin, ".")...)
+	build := exec.Command("go", append(append([]string{"build"}, buildTagArgs()...), "-o", bin, ".")...)
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build bench: %v\n%s", err, out)
 	}

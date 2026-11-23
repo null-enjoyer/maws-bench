@@ -29,6 +29,7 @@ func cmdServe(args []string) error {
 	var methodFlags methodSpec
 	methodFlags.engineFlags(fs)
 	methodFlags.serverFlags(fs)
+	methodFlags.broadcastFlag(fs)
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -80,6 +81,13 @@ func cmdServe(args []string) error {
 		// Let idle servers answer WebSocket pings
 		AutoPong:  d.Archetype() == workload.ArchIdle,
 		KeepAlive: keepAlive,
+	}
+	if d.Archetype() == workload.ArchBroadcast {
+		opt.Broadcast = method.broadcast
+		if opt.Broadcast == result.BroadcastPrepared && a.Caps().PreparedBroadcast == "" {
+			_ = ln.Close()
+			return fmt.Errorf("--lib %s has no prepared broadcast facility", *lib)
+		}
 	}
 
 	var h srv.Handle

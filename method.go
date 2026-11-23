@@ -19,6 +19,7 @@ type methodSpec struct {
 	Churn     string `yaml:"churn-timing,omitempty"`
 	Echo      string `yaml:"echo-client,omitempty"`
 	KeepAlive string `yaml:"server-keepalive,omitempty"`
+	Broadcast string `yaml:"broadcast-method,omitempty"`
 }
 
 func (s *methodSpec) engineFlags(fs *flag.FlagSet) {
@@ -30,6 +31,10 @@ func (s *methodSpec) engineFlags(fs *flag.FlagSet) {
 
 func (s *methodSpec) serverFlags(fs *flag.FlagSet) {
 	fs.StringVar(&s.KeepAlive, "server-keepalive", "", "server TCP keepalive for accepted non-idle sockets: adapter-default (default; Go's 15 s listener default, fib native off), disabled or enabled-15s")
+}
+
+func (s *methodSpec) broadcastFlag(fs *flag.FlagSet) {
+	fs.StringVar(&s.Broadcast, "broadcast-method", "", "broadcast fan-out: write-message (default; WriteMessage per subscriber) or prepared (the adapter's prepared or broadcaster facility; adapters without one skip)")
 }
 
 func (s *methodSpec) echoFlag(fs *flag.FlagSet) {
@@ -45,6 +50,7 @@ type benchmarkMethod struct {
 	churn     string
 	engine    result.EngineMethod
 	echo      string
+	broadcast string
 }
 
 func resolveMethod(flags, preset methodSpec) (benchmarkMethod, error) {
@@ -71,6 +77,10 @@ func resolveMethod(flags, preset methodSpec) (benchmarkMethod, error) {
 	m.keepAlive = cmp.Or(flags.KeepAlive, preset.KeepAlive, result.KeepAliveAdapterDefault)
 	if !result.ValidServerKeepAlive(m.keepAlive) {
 		return m, fmt.Errorf("--server-keepalive %q invalid (want adapter-default, disabled or enabled-15s)", m.keepAlive)
+	}
+	m.broadcast = cmp.Or(flags.Broadcast, preset.Broadcast, result.BroadcastWriteMessage)
+	if m.broadcast != result.BroadcastWriteMessage && m.broadcast != result.BroadcastPrepared {
+		return m, fmt.Errorf("--broadcast-method %q invalid (want write-message or prepared)", m.broadcast)
 	}
 	m.churn = cmp.Or(flags.Churn, preset.Churn, result.ChurnAdmissionWindow)
 	if m.churn != result.ChurnAdmissionWindow && m.churn != result.ChurnReadyWorkers {
@@ -106,6 +116,7 @@ func (m benchmarkMethod) settings() map[string]string {
 		"echo-client":      m.echo,
 		"churn-timing":     m.churn,
 		"server-keepalive": m.keepAlive,
+		"broadcast-method": m.broadcast,
 	}
 }
 
@@ -130,6 +141,9 @@ func (m benchmarkMethod) apply(c *result.Cell, loadClient string) error {
 		}
 	} else {
 		c.ServerTCPKeepAlive = m.keepAlive
+	}
+	if c.Workload == "broadcast" {
+		c.BroadcastMethod = m.broadcast
 	}
 	return m.applyEcho(c, loadClient)
 }

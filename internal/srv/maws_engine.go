@@ -45,6 +45,7 @@ func (a mawsEngine) Caps() Caps {
 		CanStream:               false,
 		SafeCrossGoroutineWrite: true,
 		PracticalMaxConns:       0,
+		PreparedBroadcast:       mawsPrepared,
 		Notes:                   []string{"permessage-deflate sends raw data when compression does not shrink the message", "event-loop: reuses read buffers (no user-space read copy) - disclosed architectural advantage"},
 	}
 }
@@ -63,7 +64,7 @@ func (a mawsEngine) ServeEcho(ln net.Listener, opt Options) (Handle, error) {
 }
 
 func (a mawsEngine) ServeBroadcast(ln net.Listener, opt Options) (Handle, error) {
-	return a.serve(ln, opt, &mawsEngineHub{conns: map[*maws.Conn]struct{}{}})
+	return a.serve(ln, opt, &mawsEngineHub{conns: map[*maws.Conn]struct{}{}, prepared: opt.Broadcast == result.BroadcastPrepared})
 }
 
 func (a mawsEngine) ServeIdle(ln net.Listener, opt Options) (Handle, error) {
@@ -199,8 +200,9 @@ func (mawsEngineEcho) Handle(c *maws.Conn, typ maws.MessageType, data []byte) er
 // mawsEngineHub is the broadcast handler; Engine writes are concurrency-safe, so
 // only a connection set is kept (no per-conn write mutex)
 type mawsEngineHub struct {
-	mu    sync.RWMutex
-	conns map[*maws.Conn]struct{}
+	mu       sync.RWMutex
+	conns    map[*maws.Conn]struct{}
+	prepared bool
 }
 
 func (h *mawsEngineHub) HandleOpen(c *maws.Conn) {
@@ -216,10 +218,29 @@ func (h *mawsEngineHub) HandleClose(c *maws.Conn, _ error) {
 }
 
 func (h *mawsEngineHub) Handle(from *maws.Conn, typ maws.MessageType, data []byte) error {
+	if h.prepared {
+		return h.handlePrepared(from, typ, data)
+	}
 	h.mu.RLock()
 	for c := range h.conns {
 		if c != from {
 			_ = c.WriteMessage(typ, data)
+		}
+	}
+	h.mu.RUnlock()
+	return nil
+}
+
+// handlePrepared frames the message once and writes it to every subscriber
+func (h *mawsEngineHub) handlePrepared(from *maws.Conn, typ maws.MessageType, data []byte) error {
+	write, err := mawsPrepare(typ, data)
+	if err != nil {
+		return err
+	}
+	h.mu.RLock()
+	for c := range h.conns {
+		if c != from {
+			_ = write(c)
 		}
 	}
 	h.mu.RUnlock()

@@ -69,6 +69,9 @@ func runCell(self string, c result.Cell, p workload.Params, rep int, diagnostics
 	if c.ServerTCPKeepAlive != "" {
 		serveArgs = append(serveArgs, "--server-keepalive", c.ServerTCPKeepAlive)
 	}
+	if c.BroadcastMethod != "" {
+		serveArgs = append(serveArgs, "--broadcast-method", c.BroadcastMethod)
+	}
 	if c.Compress {
 		serveArgs = append(serveArgs, "--compress")
 	}
@@ -405,6 +408,7 @@ func cmdCell(args []string) error {
 	var methodFlags methodSpec
 	methodFlags.engineFlags(fs)
 	methodFlags.serverFlags(fs)
+	methodFlags.broadcastFlag(fs)
 	methodFlags.echoFlag(fs)
 	methodFlags.churnFlag(fs)
 	if err := fs.Parse(args); err != nil {
@@ -445,6 +449,11 @@ func cmdCell(args []string) error {
 		Conns: *conns, Rate: *rate, Compress: *compress, Pacing: pace, Placement: placement}
 	if err := method.apply(&c, *loadCl); err != nil {
 		return err
+	}
+	if a, err := srv.Get(c.Lib); err == nil {
+		if ok, reason := broadcastApplicable(a, c); !ok {
+			return encodeSkip(c, reason)
+		}
 	}
 	p := workload.Params{ChurnTiming: method.churn, Payload: payload.Kind(*pl), Size: *size, Conns: *conns,
 		Rate: *rate, Compress: *compress, Duration: *dur, Warmup: *warmup,
@@ -558,4 +567,11 @@ func verifyCell(c result.Cell, res *result.Result) error {
 		return err
 	}
 	return verifyPlacement(c.Placement, *res)
+}
+
+// encodeSkip prints a skipped cell's result without starting any process
+func encodeSkip(c result.Cell, reason string) error {
+	enc := json.NewEncoder(os.Stdout)
+	enc.SetIndent("", "  ")
+	return enc.Encode(skipResult(c, 0, reason))
 }

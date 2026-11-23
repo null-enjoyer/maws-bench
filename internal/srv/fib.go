@@ -33,6 +33,7 @@ func (fibAdapter) Caps() Caps {
 		Compression:             true,
 		Deflate:                 stdlibDeflate(0),
 		SafeCrossGoroutineWrite: true,
+		PreparedBroadcast:       "fib websocket.NewPreparedMessage + Connection.WritePreparedMessage (shared frame queue)",
 		Notes: []string{
 			"native event loops and shared adaptive worker pool; no goroutine per idle connection",
 			"whole-message callbacks; native engine, buffer and backpressure defaults",
@@ -59,7 +60,7 @@ func (fibAdapter) serve(ln net.Listener, opt Options, mode fibMode) (Handle, err
 	live := &atomic.Int64{}
 	var hub *fibHub
 	if mode == fibBroadcast {
-		hub = &fibHub{conns: make(map[*fibws.Connection]struct{})}
+		hub = &fibHub{conns: make(map[*fibws.Connection]struct{}), prepared: opt.Broadcast == result.BroadcastPrepared}
 	}
 	handler := fibws.HandlerFuncs{
 		Open: func(c *fibws.Connection, _ *http.Request) {
@@ -169,16 +170,37 @@ func (h *fibHandle) Close() error {
 }
 
 type fibHub struct {
-	mu    sync.RWMutex
-	conns map[*fibws.Connection]struct{}
+	mu       sync.RWMutex
+	conns    map[*fibws.Connection]struct{}
+	prepared bool
 }
 
 func (h *fibHub) broadcast(from *fibws.Connection, opcode fibws.Opcode, data []byte) {
+	if h.prepared {
+		h.broadcastPrepared(from, opcode, data)
+		return
+	}
 	h.mu.RLock()
 	defer h.mu.RUnlock()
 	for c := range h.conns {
 		if c != from {
 			_ = c.WriteMessage(opcode, data)
+		}
+	}
+}
+
+// broadcastPrepared frames the message once with fib's PreparedMessage, whose
+// server connections queue the shared frame
+func (h *fibHub) broadcastPrepared(from *fibws.Connection, opcode fibws.Opcode, data []byte) {
+	pm, err := fibws.NewPreparedMessage(opcode, data)
+	if err != nil {
+		return
+	}
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	for c := range h.conns {
+		if c != from {
+			_ = c.WritePreparedMessage(pm)
 		}
 	}
 }
