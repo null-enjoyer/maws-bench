@@ -189,3 +189,19 @@ func TestPreparedBroadcastSkipsWithoutFacility(t *testing.T) {
 		}
 	}
 }
+
+func TestParallelPreparedFacilityRecorded(t *testing.T) {
+	m, err := resolveMethod(methodSpec{Broadcast: result.BroadcastPrepared}, methodSpec{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for lib, parallel := range map[string]bool{"gws": true, "fib": false, "gorilla": false} {
+		c := result.Cell{Lib: lib, Workload: "broadcast"}
+		if err := m.apply(&c, "gorilla"); err != nil {
+			t.Fatal(err)
+		}
+		if c.BroadcastParallel != parallel {
+			t.Fatalf("%s parallel = %v", lib, c.BroadcastParallel)
+		}
+	}
+}

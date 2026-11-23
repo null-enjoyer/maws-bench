@@ -311,6 +311,40 @@ func TestRegressSeparatesRecordedMethods(t *testing.T) {
 	}
 }
 
+// TestParallelPreparedBroadcastStaysOutOfCohorts keeps gws's parallel prepared
+// fan-out out of the rows that rank serial prepared facilities across libraries
+func TestParallelPreparedBroadcastStaysOutOfCohorts(t *testing.T) {
+	base := result.Cell{Workload: "broadcast", Size: 16 << 10, Conns: 2000, Rate: 10, BroadcastMethod: result.BroadcastPrepared}
+	var summaries []CellSummary
+	for _, lib := range []string{"fib", "gorilla", "maws-engine", "gws"} {
+		c := base
+		c.Lib = lib
+		c.BroadcastParallel = lib == "gws"
+		summaries = append(summaries, CellSummary{Cell: c})
+	}
+	gwsWrite := base
+	gwsWrite.Lib, gwsWrite.BroadcastMethod = "gws", result.BroadcastWriteMessage
+	summaries = append(summaries, CellSummary{Cell: gwsWrite})
+	rows, varying := buildRows(summaries)
+	if len(rows) != 3 {
+		t.Fatalf("rows = %d, want serial prepared, parallel prepared and write-message", len(rows))
+	}
+	for _, row := range rows {
+		libs := map[string]bool{}
+		for _, s := range row.byLib {
+			libs[s.Cell.Lib] = true
+		}
+		label := rowLabel(row.cell, varying)
+		if row.cell.BroadcastParallel {
+			if len(libs) != 1 || !libs["gws"] || !strings.Contains(label, "compress-once plus parallel fan-out") {
+				t.Fatalf("parallel row %q pools %v", label, libs)
+			}
+		} else if row.cell.BroadcastMethod == result.BroadcastPrepared && (libs["gws"] || len(libs) != 3) {
+			t.Fatalf("serial prepared row %q holds %v", label, libs)
+		}
+	}
+}
+
 func TestBroadcastMethodSeparatesRowsAndKeepsHistoricalKey(t *testing.T) {
 	old := result.Cell{Lib: "fib", Workload: "broadcast", Size: 16 << 10, Conns: 1000}
 	key := cellKey(old)

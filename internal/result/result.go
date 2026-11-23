@@ -175,6 +175,7 @@ type Cell struct {
 	EchoLoadLibrary    string              `json:"echo_load_library,omitempty"`
 	BroadcastMethod    string              `json:"broadcast_method,omitempty"`     // broadcast fan-out method; empty when unrecorded
 	BroadcastFacility  string              `json:"broadcast_facility,omitempty"`   // adapter facility behind a prepared broadcast
+	BroadcastParallel  bool                `json:"broadcast_parallel,omitempty"`   // the prepared facility writes subscribers in parallel
 	LegacyMethod       string              `json:"legacy_method,omitempty"`        // recovered from an archived prototype run
 	IdleTCPKeepAlive   string              `json:"idle_tcp_keepalive,omitempty"`   // empty when the transport policy was not recorded
 	ServerTCPKeepAlive string              `json:"server_tcp_keepalive,omitempty"` // non-idle server accept policy; empty when unrecorded

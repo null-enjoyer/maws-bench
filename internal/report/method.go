@@ -62,10 +62,18 @@ func broadcastMethod(c result.Cell) string {
 	if c.BroadcastMethod == "" {
 		return ""
 	}
+	if c.BroadcastParallel {
+		return "broadcast " + c.BroadcastMethod + " (compress-once plus parallel fan-out)"
+	}
 	return "broadcast " + c.BroadcastMethod
 }
 
+// broadcastAxis keeps a parallel fan-out facility in its own row and cohort, so
+// it is compared only with its own adapter's other methods
 func broadcastAxis(c result.Cell) string {
+	if c.BroadcastParallel {
+		return methodAxis("broadcast", c.BroadcastMethod+"+parallel-fanout")
+	}
 	return methodAxis("broadcast", c.BroadcastMethod)
 }
 

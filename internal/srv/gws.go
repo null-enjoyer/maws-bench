@@ -25,6 +25,7 @@ func (gwsAdapter) Caps() Caps {
 		Deflate:                 klauspostDeflate(1),
 		CanStream:               false,
 		SafeCrossGoroutineWrite: true,
+		PreparedParallel:        true,
 		PreparedBroadcast:       "gws NewBroadcaster + Broadcaster.Broadcast; per-connection write queues run in parallel and the publisher waits for every completion",
 		Notes:                   []string{"goroutine-per-connection ReadLoop with OnMessage callbacks"},
 	}

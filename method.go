@@ -146,6 +146,7 @@ func (m benchmarkMethod) apply(c *result.Cell, loadClient string) error {
 		c.BroadcastMethod = m.broadcast
 		if a, err := srv.Get(c.Lib); err == nil && m.broadcast == result.BroadcastPrepared {
 			c.BroadcastFacility = a.Caps().PreparedBroadcast
+			c.BroadcastParallel = a.Caps().PreparedParallel
 		}
 	}
 	return m.applyEcho(c, loadClient)
