@@ -87,12 +87,16 @@ func (a gorilla) ServeBroadcast(ln net.Listener, opt Options) (Handle, error) {
 		c.SetReadLimit(opt.MaxMessageSize)
 		c.EnableWriteCompression(opt.Compression)
 		_ = c.SetCompressionLevel(compressionLevel)
-		hub.add(c)
+		wmu := hub.add(c)
 		defer hub.remove(c)
 		for {
 			mt, data, err := c.ReadMessage()
 			if err != nil {
 				return
+			}
+			if mt == gorillaws.TextMessage {
+				hub.probe(c, wmu, mt, data)
+				continue
 			}
 			hub.broadcast(c, mt, data)
 		}
@@ -146,36 +150,39 @@ type gorillaHub struct {
 	fan      *fanoutHub[*gorillaws.Conn, *sync.Mutex] // parallel fan-out membership; nil writes serially
 }
 
-func (h *gorillaHub) add(c *gorillaws.Conn) {
+// add registers c and returns its write mutex, which its read loop keeps for probe echoes
+func (h *gorillaHub) add(c *gorillaws.Conn) *sync.Mutex {
+	wmu := &sync.Mutex{}
 	if h.fan != nil {
-		h.fan.join(c, &sync.Mutex{})
-		return
-	}
-	h.mu.Lock()
-	h.conns[c] = &sync.Mutex{}
-	h.mu.Unlock()
-}
-
-func (h *gorillaHub) remove(c *gorillaws.Conn) *sync.Mutex {
-	if h.fan != nil {
-		wmu, _ := h.fan.leave(c)
+		h.fan.join(c, wmu)
 		return wmu
 	}
 	h.mu.Lock()
-	wmu := h.conns[c]
-	delete(h.conns, c)
+	h.conns[c] = wmu
 	h.mu.Unlock()
 	return wmu
 }
 
+func (h *gorillaHub) remove(c *gorillaws.Conn) {
+	if h.fan != nil {
+		h.fan.leave(c)
+		return
+	}
+	h.mu.Lock()
+	delete(h.conns, c)
+	h.mu.Unlock()
+}
+
 // probe drops a text sender from the membership and echoes its message under
 // its write mutex, which an earlier broadcast may still hold
-func (h *gorillaHub) probe(c *gorillaws.Conn, mt int, data []byte) {
-	wmu := h.remove(c)
-	if wmu != nil {
-		wmu.Lock()
-		defer wmu.Unlock()
+func (h *gorillaHub) probe(c *gorillaws.Conn, wmu *sync.Mutex, mt int, data []byte) {
+	if h.fan != nil {
+		h.fan.leave(c)
+	} else {
+		probeLeave(&h.mu, h.conns, c)
 	}
+	wmu.Lock()
+	defer wmu.Unlock()
 	_ = c.SetWriteDeadline(time.Now().Add(5 * time.Second))
 	_ = c.WriteMessage(mt, data)
 }
@@ -205,10 +212,6 @@ func (h *gorillaHub) broadcastParallel(from *gorillaws.Conn, mt int, data []byte
 // broadcast fans out to all subscribers except the sender under each conn's write
 // mutex; the 5s write deadline stops a slow consumer stalling the fan-out
 func (h *gorillaHub) broadcast(from *gorillaws.Conn, mt int, data []byte) {
-	if mt == gorillaws.TextMessage {
-		h.probe(from, mt, data)
-		return
-	}
 	if h.fan != nil {
 		h.broadcastParallel(from, mt, data)
 		return

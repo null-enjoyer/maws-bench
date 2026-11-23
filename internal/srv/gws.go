@@ -168,7 +168,11 @@ func (h *gwsHub) remove(socket *gws.Conn) {
 func (h *gwsHub) OnMessage(socket *gws.Conn, msg *gws.Message) {
 	if msg.Opcode == gws.OpcodeText {
 		// A probe leaves the membership before its echo
-		h.remove(socket)
+		if h.fan != nil {
+			h.fan.leave(socket)
+		} else {
+			probeLeave(&h.mu, h.conns, socket)
+		}
 		_ = socket.SetWriteDeadline(time.Now().Add(5 * time.Second))
 		_ = socket.WriteMessage(msg.Opcode, msg.Bytes())
 		_ = msg.Close()

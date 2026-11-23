@@ -102,7 +102,7 @@ func (a mawsConn) ServeBroadcast(ln net.Listener, opt Options) (Handle, error) {
 		defer live.Add(-1)
 		defer func() { _ = c.CloseNow() }()
 		c.SetReadLimit(opt.MaxMessageSize)
-		hub.add(c)
+		wmu := hub.add(c)
 		defer hub.remove(c)
 		var buf []byte
 		for {
@@ -112,7 +112,11 @@ func (a mawsConn) ServeBroadcast(ln net.Listener, opt Options) (Handle, error) {
 			}
 			// broadcast is done with data when it returns: it writes
 			// synchronously or hands the fan-out workers a copy
-			hub.broadcast(c, typ, data)
+			if typ == maws.Text {
+				hub.probe(c, wmu, typ, data)
+			} else {
+				hub.broadcast(c, typ, data)
+			}
 			buf = data
 		}
 	})
@@ -167,35 +171,38 @@ type mawsConnHub struct {
 	fan      *fanoutHub[*maws.Conn, *sync.Mutex] // parallel fan-out membership; nil writes serially
 }
 
-func (h *mawsConnHub) add(c *maws.Conn) {
+// add registers c and returns its write mutex, which its read loop keeps for probe echoes
+func (h *mawsConnHub) add(c *maws.Conn) *sync.Mutex {
+	wmu := &sync.Mutex{}
 	if h.fan != nil {
-		h.fan.join(c, &sync.Mutex{})
-		return
-	}
-	h.mu.Lock()
-	h.conns[c] = &sync.Mutex{}
-	h.mu.Unlock()
-}
-
-func (h *mawsConnHub) remove(c *maws.Conn) *sync.Mutex {
-	if h.fan != nil {
-		wmu, _ := h.fan.leave(c)
+		h.fan.join(c, wmu)
 		return wmu
 	}
 	h.mu.Lock()
-	wmu := h.conns[c]
-	delete(h.conns, c)
+	h.conns[c] = wmu
 	h.mu.Unlock()
 	return wmu
 }
 
-// probe drops a text sender from the membership and echoes its message
-func (h *mawsConnHub) probe(c *maws.Conn, typ maws.MessageType, data []byte) {
-	wmu := h.remove(c)
-	if wmu != nil {
-		wmu.Lock()
-		defer wmu.Unlock()
+func (h *mawsConnHub) remove(c *maws.Conn) {
+	if h.fan != nil {
+		h.fan.leave(c)
+		return
 	}
+	h.mu.Lock()
+	delete(h.conns, c)
+	h.mu.Unlock()
+}
+
+// probe drops a text sender from the membership and echoes its message
+func (h *mawsConnHub) probe(c *maws.Conn, wmu *sync.Mutex, typ maws.MessageType, data []byte) {
+	if h.fan != nil {
+		h.fan.leave(c)
+	} else {
+		probeLeave(&h.mu, h.conns, c)
+	}
+	wmu.Lock()
+	defer wmu.Unlock()
 	_ = c.SetWriteDeadline(time.Now().Add(5 * time.Second))
 	_ = c.WriteMessage(typ, data)
 }
@@ -203,10 +210,6 @@ func (h *mawsConnHub) probe(c *maws.Conn, typ maws.MessageType, data []byte) {
 // Fan-out under each conn's write mutex; the 5s write deadline stops a slow
 // consumer stalling the broadcast
 func (h *mawsConnHub) broadcast(from *maws.Conn, typ maws.MessageType, data []byte) {
-	if typ == maws.Text {
-		h.probe(from, typ, data)
-		return
-	}
 	if h.fan != nil {
 		h.broadcastParallel(from, typ, data)
 		return

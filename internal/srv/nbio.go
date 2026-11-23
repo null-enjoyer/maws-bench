@@ -173,7 +173,11 @@ func (h *nbioHub) remove(c *websocket.Conn) {
 func (h *nbioHub) broadcast(from *websocket.Conn, mt websocket.MessageType, data []byte) {
 	if mt == websocket.TextMessage {
 		// A probe leaves the membership before its echo
-		h.remove(from)
+		if h.fan != nil {
+			h.fan.leave(from)
+		} else {
+			probeLeave(&h.mu, h.conns, from)
+		}
 		_ = from.SetWriteDeadline(time.Now().Add(5 * time.Second))
 		_ = from.WriteMessage(mt, data)
 		return

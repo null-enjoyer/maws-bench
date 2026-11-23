@@ -239,7 +239,11 @@ func (h *mawsEngineHub) HandleClose(c *maws.Conn, _ error) {
 func (h *mawsEngineHub) Handle(from *maws.Conn, typ maws.MessageType, data []byte) error {
 	if typ == maws.Text {
 		// A probe leaves the membership before its echo, so it never receives a broadcast published after the echo
-		h.HandleClose(from, nil)
+		if h.fan != nil {
+			h.fan.leave(from)
+		} else {
+			probeLeave(&h.mu, h.conns, from)
+		}
 		return from.WriteMessage(typ, data)
 	}
 	if h.fan != nil {

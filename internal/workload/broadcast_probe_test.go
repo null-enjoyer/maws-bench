@@ -61,12 +61,13 @@ func TestBroadcastProbesTimeEchoes(t *testing.T) {
 }
 
 // TestBroadcastProbesSkipTicksWhileWaiting delays every echo past two ticks:
-// the missed ticks are skipped, not sent late, and the latency includes the delay
+// the missed ticks are skipped, not sent late, and each still scores the time
+// from its schedule to the delayed echo
 func TestBroadcastProbesSkipTicksWhileWaiting(t *testing.T) {
 	delay := 2*result.BroadcastProbeInterval + result.BroadcastProbeInterval/2
 	res := runProbedBroadcast(t, []loadConn{newProbeTestConn(delay)}, Params{Rate: 100, Duration: 300 * time.Millisecond})
 	pr := res.Broadcast.Probe
-	if res.Status != result.OK || pr.Skipped < pr.Sent || pr.Echoed != pr.Sent || pr.P50 < int64(delay) {
+	if res.Status != result.OK || pr.Skipped < pr.Sent || pr.Echoed != pr.Sent || pr.Samples != pr.Echoed+pr.Skipped || pr.P99 < int64(delay) || pr.P50 > int64(delay) {
 		t.Fatalf("status %s %q, probe %+v", res.Status, res.Reason, pr)
 	}
 }
@@ -135,5 +136,25 @@ func TestBroadcastSubscriberAccounting(t *testing.T) {
 	}
 	if res.Status != result.Fail {
 		t.Fatalf("status %s", res.Status)
+	}
+}
+
+// TestBroadcastProbeStallWeighsByLength stalls one echo for ten ticks: the
+// skipped ticks score too, so the stall weighs about ten samples, not one
+func TestBroadcastProbeStallWeighsByLength(t *testing.T) {
+	probe := newProbeTestConn(0)
+	var writes atomic.Int64
+	probe.write = func(msg []byte) error {
+		if writes.Add(1) == 5 {
+			time.AfterFunc(10*result.BroadcastProbeInterval, func() { probe.messages <- msg })
+			return nil
+		}
+		probe.messages <- msg
+		return nil
+	}
+	res := runProbedBroadcast(t, []loadConn{probe}, Params{Rate: 100, Duration: 400 * time.Millisecond})
+	pr := res.Broadcast.Probe
+	if res.Status != result.OK || pr.Skipped < 8 || pr.Samples != pr.Echoed+pr.Skipped || pr.Mean < int64(8*time.Millisecond) {
+		t.Fatalf("status %s %q, probe %+v", res.Status, res.Reason, pr)
 	}
 }

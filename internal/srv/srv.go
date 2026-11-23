@@ -8,6 +8,7 @@ import (
 	"net"
 	"slices"
 	"sort"
+	"sync"
 
 	"github.com/null-enjoyer/maws-bench/internal/result"
 )
@@ -119,4 +120,22 @@ func Keys() []string {
 	}
 	sort.Strings(ks)
 	return ks
+}
+
+// probeLeave drops a probe connection from a serial hub's membership. Only a
+// probe's first message finds it a member and takes the write lock. Later
+// messages check under the read lock, which a running serial fan-out shares,
+// so their echoes never wait for the fan-out.
+func probeLeave[C comparable, V any](mu *sync.RWMutex, conns map[C]V, c C) (v V, member bool) {
+	mu.RLock()
+	_, member = conns[c]
+	mu.RUnlock()
+	if !member {
+		return v, false
+	}
+	mu.Lock()
+	v, member = conns[c]
+	delete(conns, c)
+	mu.Unlock()
+	return v, member
 }

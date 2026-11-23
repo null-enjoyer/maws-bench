@@ -204,7 +204,11 @@ func (h *fibHub) remove(c *fibws.Connection) {
 func (h *fibHub) broadcast(from *fibws.Connection, opcode fibws.Opcode, data []byte) {
 	if opcode == fibws.Text {
 		// A probe leaves the membership before its echo
-		h.remove(from)
+		if h.fan != nil {
+			h.fan.leave(from)
+		} else {
+			probeLeave(&h.mu, h.conns, from)
+		}
 		_ = from.WriteMessage(opcode, data)
 		return
 	}

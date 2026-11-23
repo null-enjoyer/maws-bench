@@ -73,9 +73,10 @@ type BroadcastAccounting struct {
 	Probe        *BroadcastProbeResults `json:"probe,omitempty"`
 }
 
-// BroadcastProbeResults times non-subscriber echoes during the fan-out. Latency
-// runs from each send to its echo. A tick that falls while the previous echo is
-// outstanding is skipped and counted, not sent late.
+// BroadcastProbeResults times non-subscriber echoes during the fan-out. A sent
+// tick scores from its send to its echo. A tick that falls while an echo is
+// outstanding is skipped, not sent late, and scores from its scheduled time to
+// that echo, so every in-window tick is one sample.
 type BroadcastProbeResults struct {
 	Conns      int   `json:"conns"`
 	IntervalNs int64 `json:"interval_ns"`
@@ -83,6 +84,7 @@ type BroadcastProbeResults struct {
 	Sent       int64 `json:"sent"`    // probes sent inside the measured window
 	Echoed     int64 `json:"echoed"`  // their echoes, including those after the window
 	Skipped    int64 `json:"skipped"` // in-window ticks skipped while an echo was outstanding
+	Samples    int64 `json:"samples"` // latency samples: echoed plus skipped
 	Stray      int64 `json:"stray"`   // messages a probe received that were not its echo
 	Errors     int64 `json:"errors"`
 	P50        int64 `json:"p50_ns"`

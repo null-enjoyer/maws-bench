@@ -122,10 +122,16 @@ func (s *broadcastProbeSet) run(i int, c loadConn, base, measureStart, measureEn
 				s.journals[i] = append(s.journals[i], int64(now.Sub(sentAt)))
 			}
 		}
-		// Ticks that passed while the echo was outstanding are skipped, not sent late
+		// Ticks that passed while the echo was outstanding are skipped, not sent
+		// late. Each is still scored, from its scheduled time to this echo, which a
+		// message sent on that tick could not have beaten, so a stall weighs by
+		// its length rather than as one sample.
 		for next := k + 1; base.Add(time.Duration(next) * s.interval).Before(now); next++ {
-			if inWindow(base.Add(time.Duration(next) * s.interval)) {
+			if tick := base.Add(time.Duration(next) * s.interval); inWindow(tick) {
 				s.skipped.Add(1)
+				if len(s.journals[i]) < cap(s.journals[i]) {
+					s.journals[i] = append(s.journals[i], int64(now.Sub(tick)))
+				}
 			}
 			k = next
 		}
@@ -163,14 +169,16 @@ func (s *broadcastProbeSet) close() {
 
 func (s *broadcastProbeSet) results() *result.BroadcastProbeResults {
 	h := metric.NewHist(1, 60e9, 3)
+	var samples int64
 	for _, journal := range s.journals {
+		samples += int64(len(journal))
 		for _, latency := range journal {
 			h.Record(max(latency, 1))
 		}
 	}
 	return &result.BroadcastProbeResults{
 		Conns: len(s.conns), IntervalNs: s.interval.Nanoseconds(), Size: result.BroadcastProbeBytes,
-		Sent: s.sent.Load(), Echoed: s.echoed.Load(), Skipped: s.skipped.Load(), Stray: s.stray.Load(),
+		Sent: s.sent.Load(), Echoed: s.echoed.Load(), Skipped: s.skipped.Load(), Samples: samples, Stray: s.stray.Load(),
 		Errors: s.failures.count.Load(),
 		P50:    h.Percentile(50), P99: h.Percentile(99), P999: h.Percentile(99.9), Max: h.Max(), Mean: int64(h.Mean()),
 	}
