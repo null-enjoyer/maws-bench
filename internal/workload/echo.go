@@ -103,6 +103,7 @@ func (echoDriver) Run(wsURL string, ctrl *control.Client, p Params) (result.Resu
 	attr := metric.Attribute(s0.Mem, s1.Mem, total)
 	res.BytesPerOp = attr.BytesPerOp
 	res.AllocsPerOp = attr.AllocsPerOp
+	recordServerHeap(&res, s0, s1)
 	res.NegotiatedExt = negExt
 	// Compression ratio = logical payload bytes / on-wire bytes read; >1 = wire smaller
 	if p.Compress && inWire > 0 {

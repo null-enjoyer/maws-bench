@@ -14,6 +14,8 @@ type MemSample struct {
 	TotalAlloc  uint64  `json:"total_alloc"`     // cumulative bytes allocated (never decreases)
 	Mallocs     uint64  `json:"mallocs"`         // cumulative number of heap objects allocated
 	HeapInuse   uint64  `json:"heap_inuse"`      // bytes in in-use heap spans
+	HeapAlloc   uint64  `json:"heap_alloc"`      // bytes of allocated heap objects, live plus unswept
+	NextGC      uint64  `json:"next_gc"`         // heap size goal of the next GC cycle
 	HeapObjects uint64  `json:"heap_objects"`    // number of live heap objects
 	NumGC       uint32  `json:"num_gc"`          // completed GC cycles
 	GCPauseP99  float64 `json:"gc_pause_p99_ns"` // p99 stop-the-world pause (ns)
@@ -29,6 +31,8 @@ func Sample() MemSample {
 		TotalAlloc:  ms.TotalAlloc,
 		Mallocs:     ms.Mallocs,
 		HeapInuse:   ms.HeapInuse,
+		HeapAlloc:   ms.HeapAlloc,
+		NextGC:      ms.NextGC,
 		HeapObjects: ms.HeapObjects,
 		NumGC:       ms.NumGC,
 		GCPauseP99:  gcPauseP99(),

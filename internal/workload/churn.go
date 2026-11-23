@@ -295,6 +295,7 @@ func finishChurn(p Params, hists []*metric.Hist, hs, slow int64, accounting *res
 	res.MeanLat = int64(merged.Mean())
 	res.BytesPerOp = attr.BytesPerOp
 	res.AllocsPerOp = attr.AllocsPerOp
+	recordServerHeap(&res, s0, s1)
 	res.Goroutines = s1.Mem.Goroutines
 	res.GCPauseP99 = s1.Mem.GCPauseP99
 	res.RSSStart = s0.RSS

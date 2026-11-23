@@ -1105,12 +1105,14 @@ func metricFigureOf(metric string, v float64) metricFigure {
 	case "p50_ns", "p90_ns", "p99_ns", "p999_ns", "mean_ns", "max_ns",
 		"e2e_p50_ns", "e2e_p99_ns", "e2e_p999_ns", "send_lag_p99_ns":
 		return nsFigure(v)
-	case "bytes_per_conn", "heap_inuse_per_conn", "b_per_op":
+	case "bytes_per_conn", "heap_inuse_per_conn", "b_per_op", "heap_inuse_end", "heap_alloc_end", "heap_goal_end":
 		return metricFigure{v: v, unit: " B", dec: 0}
 	case "goroutines_per_conn":
 		return metricFigure{v: v, unit: "", dec: 2}
 	case "allocs_per_op":
 		return metricFigure{v: v, unit: "", dec: 1}
+	case "server_gcs":
+		return metricFigure{v: v, unit: "", dec: 0}
 	default:
 		return metricFigure{v: v, unit: "", dec: 2}
 	}

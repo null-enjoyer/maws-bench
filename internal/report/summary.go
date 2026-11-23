@@ -59,22 +59,22 @@ func metricsForWorkload(workload string, compress bool) []string {
 		if compress {
 			m = append(m, "compression_ratio")
 		}
-		return m
+		return append(m, serverHeapMetrics...)
 	case "broadcast":
-		return []string{"msgs_per_sec", "p50_ns", "p99_ns", "p999_ns", "b_per_op", "allocs_per_op", "ops"}
+		return append([]string{"msgs_per_sec", "p50_ns", "p99_ns", "p999_ns", "b_per_op", "allocs_per_op", "ops"}, serverHeapMetrics...)
 	case "latency":
 		// p*_ns is application RTT; e2e_* includes send-grid lag.
 		// duration_ns is the configured measurement window.
-		return []string{
+		return append([]string{
 			"p50_ns", "p99_ns", "p999_ns",
 			"e2e_p50_ns", "e2e_p99_ns", "e2e_p999_ns",
 			"send_lag_p99_ns",
 			"duration_ns",
-		}
+		}, serverHeapMetrics...)
 	case "idle":
 		return []string{"bytes_per_conn", "heap_inuse_per_conn", "goroutines_per_conn", "idle_conns"}
 	case "churn":
-		return []string{"msgs_per_sec", "p50_ns", "p99_ns", "allocs_per_op", "ops"}
+		return append([]string{"msgs_per_sec", "p50_ns", "p99_ns", "allocs_per_op", "ops"}, serverHeapMetrics...)
 	default:
 		return nil
 	}
@@ -92,6 +92,50 @@ func boundMetricsForWorkload(workload string) []string {
 	default:
 		return nil
 	}
+}
+
+// serverHeapMetrics are optional window measurements: a rep that did not record
+// them (older results) is left out of their summaries rather than read as zero
+var serverHeapMetrics = []string{"server_gcs", "heap_inuse_end", "heap_alloc_end", "heap_goal_end"}
+
+// recordedValue is metricValue plus whether the rep recorded the metric
+func recordedValue(r result.Result, metric string) (float64, bool) {
+	switch metric {
+	case "server_gcs":
+		if r.ServerGCs == nil {
+			return 0, false
+		}
+		return float64(*r.ServerGCs), true
+	case "heap_inuse_end":
+		return optionalBytes(r.HeapInuseEnd)
+	case "heap_alloc_end":
+		return optionalBytes(r.HeapAllocEnd)
+	case "heap_goal_end":
+		return optionalBytes(r.HeapGoalEnd)
+	}
+	return metricValue(r, metric), true
+}
+
+func optionalBytes(v *uint64) (float64, bool) {
+	if v == nil {
+		return 0, false
+	}
+	return float64(*v), true
+}
+
+// summarizeRecorded summarises metric m over the reps that recorded it; ok is
+// false when none did, so the metric is omitted instead of reported as zero
+func summarizeRecorded(reps []result.Result, m string, seed int64) (stat.Summary, bool) {
+	vals := make([]float64, 0, len(reps))
+	for _, r := range reps {
+		if v, ok := recordedValue(r, m); ok {
+			vals = append(vals, v)
+		}
+	}
+	if len(vals) == 0 {
+		return stat.Summary{}, false
+	}
+	return stat.Summarize(vals, seed), true
 }
 
 func metricValue(r result.Result, metric string) float64 {
@@ -254,11 +298,9 @@ func aggregate(results []result.Result) []CellSummary {
 		if len(g.ok) > 0 {
 			seed := seedForKey(k)
 			for _, m := range metricsForWorkload(g.cell.Workload, g.cell.Compress) {
-				vals := make([]float64, len(g.ok))
-				for i, r := range g.ok {
-					vals[i] = metricValue(r, m)
+				if su, ok := summarizeRecorded(g.ok, m, seed); ok {
+					cs.Metrics[m] = su
 				}
-				cs.Metrics[m] = stat.Summarize(vals, seed)
 			}
 		} else if cs.Status == string(result.ClientBound) && len(g.cb) > 0 {
 			// No OK reps: keep client-bound metrics as one-sided bounds, but only from
@@ -290,14 +332,14 @@ func aggregate(results []result.Result) []CellSummary {
 				if isBound[m] {
 					continue
 				}
-				vals := make([]float64, len(g.cb))
-				for i, r := range g.cb {
-					vals[i] = metricValue(r, m)
+				su, ok := summarizeRecorded(g.cb, m, seed)
+				if !ok {
+					continue
 				}
 				if cs.UnderLoadMetrics == nil {
 					cs.UnderLoadMetrics = map[string]stat.Summary{}
 				}
-				cs.UnderLoadMetrics[m] = stat.Summarize(vals, seed)
+				cs.UnderLoadMetrics[m] = su
 			}
 		}
 		out = append(out, cs)

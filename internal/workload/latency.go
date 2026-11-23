@@ -387,11 +387,13 @@ func driveLatency(workers []latencyWorker, interval time.Duration, journalBytes 
 		got += workers[i].received.Load()
 	}
 	attribution := metric.Attribute(s0.Mem, s1.Mem, got)
-	return result.Result{
+	res = result.Result{
 		ServerRuntime: &s1.Runtime, KeepAliveObserved: keepAliveObserved(s0, s1), Status: result.OK, Goroutines: s1.Mem.Goroutines, GCPauseP99: s1.Mem.GCPauseP99,
 		BytesPerOp: attribution.BytesPerOp, AllocsPerOp: attribution.AllocsPerOp,
 		RSSStart: s0.RSS, RSSEnd: s1.RSS, RSSSource: s0.RSSSource, NegotiatedExt: negExt,
-	}, nil
+	}
+	recordServerHeap(&res, s0, s1)
+	return res, nil
 }
 
 func appendLatencyErrors(dst []result.ErrorSample, failures *failureStage, stage string) []result.ErrorSample {

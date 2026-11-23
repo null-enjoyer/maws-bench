@@ -237,6 +237,13 @@ type Result struct {
 	RSSEnd      uint64  `json:"rss_end"`              // server RSS after the run (bytes)
 	RSSSource   string  `json:"rss_source,omitempty"` // how RSS was read (smaps_rollup.Pss, status.VmRSS)
 
+	// Server GC and heap over the measured window. Nil means not recorded
+	// (results from before these fields, or a snapshot without memory stats).
+	ServerGCs    *int64  `json:"server_gcs,omitempty"`     // GC cycles completed between the window's snapshots
+	HeapInuseEnd *uint64 `json:"heap_inuse_end,omitempty"` // in-use heap span bytes at window end
+	HeapAllocEnd *uint64 `json:"heap_alloc_end,omitempty"` // allocated heap object bytes at window end
+	HeapGoalEnd  *uint64 `json:"heap_goal_end,omitempty"`  // next GC heap goal at window end
+
 	IdleConns         int      `json:"idle_conns,omitempty"`           // connections initially established (idle workload)
 	BytesPerConn      float64  `json:"bytes_per_conn,omitempty"`       // RSS delta per idle connection (bytes)
 	StackInusePerConn *float64 `json:"stack_inuse_per_conn,omitempty"` // nil in reports without stack measurements

@@ -427,6 +427,7 @@ func runBroadcast(subs []loadConn, pub loadConn, negExt string, ctrl *control.Cl
 	attr := metric.Attribute(s0.Mem, s1.Mem, deliveries)
 	res.BytesPerOp = attr.BytesPerOp
 	res.AllocsPerOp = attr.AllocsPerOp
+	recordServerHeap(&res, s0, s1)
 
 	// If the publisher couldn't keep pace, the result reflects the load generator not the server, so mark it client-bound
 	if publishes < scheduledPublishes {

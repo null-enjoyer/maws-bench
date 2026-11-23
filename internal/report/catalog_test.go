@@ -173,11 +173,13 @@ func TestCatalogProjectedGlanceMetric(t *testing.T) {
 // than the presentation catalog, against an accidental cross-wiring to the catalog
 func TestCatalogAggregationListsUnchanged(t *testing.T) {
 	if got := metricsForWorkload("echo", false); !reflect.DeepEqual(got,
-		[]string{"mb_per_sec", "msgs_per_sec", "mean_ns", "b_per_op", "allocs_per_op", "ops"}) {
+		[]string{"mb_per_sec", "msgs_per_sec", "mean_ns", "b_per_op", "allocs_per_op", "ops",
+			"server_gcs", "heap_inuse_end", "heap_alloc_end", "heap_goal_end"}) {
 		t.Errorf("metricsForWorkload(echo) = %v, changed", got)
 	}
 	if got := metricsForWorkload("echo", true); !reflect.DeepEqual(got,
-		[]string{"mb_per_sec", "msgs_per_sec", "mean_ns", "b_per_op", "allocs_per_op", "ops", "compression_ratio"}) {
+		[]string{"mb_per_sec", "msgs_per_sec", "mean_ns", "b_per_op", "allocs_per_op", "ops", "compression_ratio",
+			"server_gcs", "heap_inuse_end", "heap_alloc_end", "heap_goal_end"}) {
 		t.Errorf("metricsForWorkload(echo, compress) = %v, changed", got)
 	}
 	if got := metricsForWorkload("idle", false); !reflect.DeepEqual(got,
