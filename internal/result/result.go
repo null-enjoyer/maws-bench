@@ -74,8 +74,8 @@ type BroadcastAccounting struct {
 }
 
 // BroadcastProbeResults times non-subscriber echoes during the fan-out. Latency
-// runs from each probe's scheduled send to its echo, and a tick that falls
-// while the previous echo is outstanding is skipped, not sent late.
+// runs from each send to its echo. A tick that falls while the previous echo is
+// outstanding is skipped and counted, not sent late.
 type BroadcastProbeResults struct {
 	Conns      int   `json:"conns"`
 	IntervalNs int64 `json:"interval_ns"`

@@ -91,6 +91,7 @@ func (s *broadcastProbeSet) run(i int, c loadConn, base, measureStart, measureEn
 			return
 		}
 		fillProbe(msg, i, k)
+		sentAt := time.Now()
 		if err := c.WriteMessage(textMessage, msg); err != nil {
 			if !s.stopping.Load() {
 				s.failures.record(err)
@@ -118,7 +119,7 @@ func (s *broadcastProbeSet) run(i int, c loadConn, base, measureStart, measureEn
 		if scored {
 			s.echoed.Add(1)
 			if len(s.journals[i]) < cap(s.journals[i]) {
-				s.journals[i] = append(s.journals[i], int64(now.Sub(target)))
+				s.journals[i] = append(s.journals[i], int64(now.Sub(sentAt)))
 			}
 		}
 		// Ticks that passed while the echo was outstanding are skipped, not sent late
