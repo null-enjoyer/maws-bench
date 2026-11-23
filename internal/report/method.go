@@ -25,7 +25,13 @@ func engineMethod(c result.Cell) string {
 	if e.Workers > 0 {
 		workers = itoa(e.Workers)
 	}
-	return fmt.Sprintf("%s,%s,%s-workers,%s-spin", e.Admission, acceptors, workers, e.Spin)
+	// "default" changes meaning with the linked maws: name the resolved budget when
+	// recorded, and keep unrecorded history apart from it
+	spin := e.Spin
+	if spin == "default" && e.SpinBudget != "" {
+		spin += "(" + e.SpinBudget + ")"
+	}
+	return fmt.Sprintf("%s,%s,%s-workers,%s-spin", e.Admission, acceptors, workers, spin)
 }
 
 func echoMethod(c result.Cell) string {

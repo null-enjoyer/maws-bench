@@ -68,26 +68,49 @@ func TestKeepAliveMethodRejectsIdleOverride(t *testing.T) {
 }
 
 func TestVerifyEngine(t *testing.T) {
-	built := &cpuset.RuntimeInfo{NumCPU: 8, Engine: &cpuset.EngineRuntime{Admission: "http", Listeners: 2, ReusePort: true, Workers: 8, SpinOption: -1}}
-	if err := verifyEngine(&result.EngineMethod{Admission: "http", Acceptors: 2, Spin: "disabled"}, built); err != nil {
+	built := &cpuset.RuntimeInfo{NumCPU: 8, Engine: &cpuset.EngineRuntime{Admission: "http", Listeners: 2, ReusePort: true, Workers: 8, SpinOption: -1, SpinBudget: "0"}}
+	if err := verifyEngine(&result.EngineMethod{Admission: "http", Acceptors: 2, Spin: "disabled", SpinBudget: "0"}, built); err != nil {
 		t.Fatal(err)
 	}
 	for _, m := range []result.EngineMethod{
-		{Admission: "direct", Acceptors: 2, Spin: "disabled"},
-		{Admission: "http", Acceptors: 1, Spin: "disabled"},
-		{Admission: "http", Acceptors: 2, Workers: 16, Spin: "disabled"},
-		{Admission: "http", Acceptors: 2, Spin: "default"},
+		{Admission: "direct", Acceptors: 2, Spin: "disabled", SpinBudget: "0"},
+		{Admission: "http", Acceptors: 1, Spin: "disabled", SpinBudget: "0"},
+		{Admission: "http", Acceptors: 2, Workers: 16, Spin: "disabled", SpinBudget: "0"},
+		{Admission: "http", Acceptors: 2, Spin: "default", SpinBudget: "0"},
 	} {
 		if err := verifyEngine(&m, built); err == nil {
 			t.Fatalf("accepted %+v", m)
 		}
 	}
-	single := &cpuset.RuntimeInfo{NumCPU: 4, Engine: &cpuset.EngineRuntime{Admission: "http", Listeners: 1, Workers: 4}}
-	if err := verifyEngine(&result.EngineMethod{Spin: "default"}, single); err != nil {
+	single := &cpuset.RuntimeInfo{NumCPU: 4, Engine: &cpuset.EngineRuntime{Admission: "http", Listeners: 1, Workers: 4, SpinBudget: "128"}}
+	if err := verifyEngine(&result.EngineMethod{Spin: "default", SpinBudget: "128"}, single); err != nil {
 		t.Fatal(err)
 	}
 	if err := verifyEngine(&result.EngineMethod{Spin: "default"}, &cpuset.RuntimeInfo{}); err == nil {
 		t.Fatal("unreported Engine settings accepted")
+	}
+}
+
+func TestVerifyEngineSpinBudget(t *testing.T) {
+	built := &cpuset.RuntimeInfo{NumCPU: 4, Engine: &cpuset.EngineRuntime{Admission: "http", Listeners: 1, Workers: 4, SpinBudget: "0"}}
+	if err := verifyEngine(&result.EngineMethod{Spin: "default", SpinBudget: "0"}, built); err != nil {
+		t.Fatal(err)
+	}
+	// The planned default must resolve in the server as it did in the orchestrator
+	if err := verifyEngine(&result.EngineMethod{Spin: "default", SpinBudget: "128"}, built); err == nil {
+		t.Fatal("accepted a different resolved budget")
+	}
+	explicit := &cpuset.RuntimeInfo{NumCPU: 4, Engine: &cpuset.EngineRuntime{Admission: "http", Listeners: 1, Workers: 4, SpinOption: 128, SpinBudget: "128"}}
+	if err := verifyEngine(&result.EngineMethod{Spin: "128", SpinBudget: "128"}, explicit); err != nil {
+		t.Fatal(err)
+	}
+	if err := verifyEngine(&result.EngineMethod{Spin: "default", SpinBudget: "128"}, explicit); err == nil {
+		t.Fatal("accepted an explicit option for default")
+	}
+	// An unknown budget must never verify, or default would merge across cores
+	unknown := &cpuset.RuntimeInfo{NumCPU: 4, Engine: &cpuset.EngineRuntime{Admission: "http", Listeners: 1, Workers: 4}}
+	if err := verifyEngine(&result.EngineMethod{Spin: "default"}, unknown); err == nil {
+		t.Fatal("accepted an unreported spin budget")
 	}
 }
 

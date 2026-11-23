@@ -51,3 +51,6 @@ func (mawsEngine) ServeBroadcast(net.Listener, Options) (Handle, error) {
 }
 
 func (mawsEngine) ServeIdle(net.Listener, Options) (Handle, error) { return nil, errEngineLinuxOnly }
+
+// EngineSpinBudget is unknown off Linux, where the Engine cannot serve
+func EngineSpinBudget(int) (string, error) { return "", nil }

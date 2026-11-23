@@ -37,6 +37,8 @@ type EngineRuntime struct {
 	ReusePort  bool   `json:"reuseport"`
 	Workers    int    `json:"workers"`
 	SpinOption int    `json:"spin_option"` // EngineOptions.SpinBudget as passed; 0 selects the library default
+	// SpinBudget is the budget the Engine resolved SpinOption to; empty when unreadable
+	SpinBudget string `json:"spin_budget,omitempty"`
 }
 
 // Current reads runtime and leader-thread affinity in the calling process

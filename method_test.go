@@ -47,6 +47,34 @@ func TestMethodDefaultsAndInvalidSelectors(t *testing.T) {
 	}
 }
 
+func TestMethodExplicitSpinCount(t *testing.T) {
+	m, err := resolveMethod(methodSpec{Spin: "128"}, methodSpec{Spin: "disabled"})
+	if err != nil || m.engine.Spin != "128" {
+		t.Fatalf("resolved %+v, %v", m.engine, err)
+	}
+	if n, err := m.engine.SpinOption(); n != 128 || err != nil {
+		t.Fatalf("option %d, %v", n, err)
+	}
+	var child methodSpec
+	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
+	child.engineFlags(fs)
+	if err := fs.Parse(engineArgs(&m.engine)); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := resolveMethod(child, methodSpec{}); err != nil || got.engine != m.engine {
+		t.Fatalf("serve resolved %+v, %v", got.engine, err)
+	}
+	m.engine.SpinBudget = "128"
+	if _, leaked := m.settings()["engine-spin-budget"]; leaked {
+		t.Fatal("resolved budget leaked into preset settings")
+	}
+	for _, invalid := range []string{"-1", "+5", "05", "1.5", "enabled"} {
+		if _, err := resolveMethod(methodSpec{Spin: invalid}, methodSpec{}); err == nil {
+			t.Errorf("accepted --engine-spin %s", invalid)
+		}
+	}
+}
+
 func TestSmallBufferedSelectionAcrossProviders(t *testing.T) {
 	m, err := resolveMethod(methodSpec{Echo: "small-buffered"}, methodSpec{})
 	if err != nil {

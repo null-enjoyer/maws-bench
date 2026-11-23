@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"reflect"
 	"runtime"
+	"strconv"
 	"sync"
 	"sync/atomic"
 
@@ -70,9 +72,8 @@ func (a mawsEngine) ServeIdle(ln net.Listener, opt Options) (Handle, error) {
 
 func (a mawsEngine) serve(ln net.Listener, opt Options, h maws.Handler) (Handle, error) {
 	method := opt.Engine
-	if method.Acceptors < 0 || method.Workers < 0 ||
-		!method.ValidAdmission() ||
-		(method.Spin != "" && method.Spin != "default" && method.Spin != "disabled") {
+	spin, spinErr := method.SpinOption()
+	if method.Acceptors < 0 || method.Workers < 0 || !method.ValidAdmission() || spinErr != nil {
 		_ = ln.Close()
 		return nil, fmt.Errorf("invalid Engine method: %+v", method)
 	}
@@ -80,10 +81,6 @@ func (a mawsEngine) serve(ln net.Listener, opt Options, h maws.Handler) (Handle,
 	shards := method.Workers
 	if shards == 0 {
 		shards = runtime.NumCPU()
-	}
-	spin := 0
-	if method.Spin == "disabled" {
-		spin = -1
 	}
 	eng, err := maws.NewEngine(h, maws.EngineOptions{Upgrader: a.up(opt), Workers: shards, SpinBudget: spin})
 	if err != nil {
@@ -109,9 +106,17 @@ func (a mawsEngine) serve(ln net.Listener, opt Options, h maws.Handler) (Handle,
 			return nil, err
 		}
 	}
+	budget, err := spinBudget(eng)
+	if err != nil {
+		_ = eng.Close()
+		for _, listener := range listeners {
+			_ = listener.Close()
+		}
+		return nil, err
+	}
 	handle := &engineHandle{eng: eng, shards: shards, listeners: listeners, serveErrors: make([]error, len(listeners))}
 	handle.resolved = cpuset.EngineRuntime{Admission: "direct", Listeners: len(listeners), ReusePort: method.Acceptors > 0,
-		Workers: shards, SpinOption: spin}
+		Workers: shards, SpinOption: spin, SpinBudget: budget}
 	serve := eng.Serve
 	switch method.Admission {
 	case "", "http":
@@ -131,6 +136,28 @@ func (a mawsEngine) serve(ln net.Listener, opt Options, h maws.Handler) (Handle,
 		})
 	}
 	return handle, nil
+}
+
+// EngineSpinBudget reports the budget the linked maws resolves a SpinBudget
+// option to, from a throwaway one-worker Engine
+func EngineSpinBudget(option int) (string, error) {
+	eng, err := maws.NewEngine(mawsEngineEcho{}, maws.EngineOptions{Workers: 1, SpinBudget: option})
+	if err != nil {
+		return "", fmt.Errorf("resolve Engine spin budget: %w", err)
+	}
+	defer func() { _ = eng.Close() }()
+	return spinBudget(eng)
+}
+
+// spinBudget reads the Engine's resolved budget. maws does not export it, so this
+// reads the unexported field, and fails rather than record an unknown budget that
+// would merge "default" across core revisions.
+func spinBudget(eng *maws.Engine) (string, error) {
+	f := reflect.ValueOf(eng).Elem().FieldByName("spinBudget")
+	if !f.IsValid() || !f.CanInt() {
+		return "", errors.New("maws.Engine has no integer spinBudget field; update the bench to read the resolved spin budget")
+	}
+	return strconv.FormatInt(f.Int(), 10), nil
 }
 
 // engineHandle: Live reads the engine's own conn count, not a separate counter

@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"github.com/null-enjoyer/maws-bench/internal/result"
+	"github.com/null-enjoyer/maws-bench/internal/srv"
 )
 
 // methodSpec is the operator spelling shared by flags and preset YAML.
@@ -24,7 +25,7 @@ func (s *methodSpec) engineFlags(fs *flag.FlagSet) {
 	fs.StringVar(&s.Admission, "engine-admission", "", "Engine admission: http (default) or direct")
 	fs.StringVar(&s.Acceptors, "engine-acceptors", "", "Engine listeners: default (one ordinary listener) or positive count with SO_REUSEPORT")
 	fs.StringVar(&s.Workers, "engine-workers", "", "Engine worker count: auto (server runtime.NumCPU) or positive count")
-	fs.StringVar(&s.Spin, "engine-spin", "", "Engine poll spinning: default or disabled")
+	fs.StringVar(&s.Spin, "engine-spin", "", "Engine poll spinning: default (the linked maws default), disabled or a positive cycle count")
 }
 
 func (s *methodSpec) serverFlags(fs *flag.FlagSet) {
@@ -53,8 +54,8 @@ func resolveMethod(flags, preset methodSpec) (benchmarkMethod, error) {
 		return m, fmt.Errorf("--engine-admission %q invalid (want http or direct)", m.engine.Admission)
 	}
 	m.engine.Spin = cmp.Or(flags.Spin, preset.Spin, "default")
-	if m.engine.Spin != "default" && m.engine.Spin != "disabled" {
-		return m, fmt.Errorf("--engine-spin %q invalid (want default or disabled)", m.engine.Spin)
+	if _, err := m.engine.SpinOption(); err != nil {
+		return m, fmt.Errorf("--engine-spin %q invalid (want default, disabled or a positive count)", m.engine.Spin)
 	}
 	var err error
 	if m.engine.Acceptors, err = methodCount("engine-acceptors", firstNonEmpty(flags.Acceptors, preset.Acceptors), "default"); err != nil {
@@ -106,6 +107,17 @@ func (m benchmarkMethod) settings() map[string]string {
 		"churn-timing":     m.churn,
 		"server-keepalive": m.keepAlive,
 	}
+}
+
+// resolveSpinBudget records what the linked maws resolves the spin option to, so
+// "default" stays distinguishable across core revisions
+func (m *benchmarkMethod) resolveSpinBudget() error {
+	option, err := m.engine.SpinOption()
+	if err != nil {
+		return err
+	}
+	m.engine.SpinBudget, err = srv.EngineSpinBudget(option)
+	return err
 }
 
 func (m benchmarkMethod) apply(c *result.Cell, loadClient string) error {

@@ -417,6 +417,11 @@ func cmdCell(args []string) error {
 	if err != nil {
 		return err
 	}
+	if result.EngineProvider(*lib) {
+		if err := method.resolveSpinBudget(); err != nil {
+			return err
+		}
+	}
 	if err := validateLoadClient(*loadCl); err != nil {
 		return err
 	}
@@ -523,16 +528,20 @@ func verifyEngine(m *result.EngineMethod, info *cpuset.RuntimeInfo) error {
 		return fmt.Errorf("Engine settings unverified: server did not report them")
 	}
 	got := *info.Engine
+	if got.SpinBudget == "" {
+		return fmt.Errorf("Engine settings unverified: server did not report the resolved spin budget")
+	}
+	spin, err := m.SpinOption()
+	if err != nil {
+		return err
+	}
 	want := cpuset.EngineRuntime{Admission: m.Admission, Listeners: max(1, m.Acceptors), ReusePort: m.Acceptors > 0,
-		Workers: m.Workers, SpinOption: 0}
+		Workers: m.Workers, SpinOption: spin, SpinBudget: m.SpinBudget}
 	if want.Admission == "" {
 		want.Admission = "http"
 	}
 	if want.Workers == 0 {
 		want.Workers = info.NumCPU
-	}
-	if m.Spin == "disabled" {
-		want.SpinOption = -1
 	}
 	if got != want {
 		return fmt.Errorf("Engine settings mismatch: requested %+v, server adapter configured %+v", want, got)

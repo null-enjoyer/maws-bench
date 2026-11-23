@@ -1,12 +1,36 @@
 package result
 
+import (
+	"fmt"
+	"strconv"
+)
+
 // EngineMethod records the requested policy. Zero acceptors uses the original
 // listener without SO_REUSEPORT. Zero workers follows the server's CPU affinity.
 type EngineMethod struct {
 	Admission string `json:"admission"`
 	Acceptors int    `json:"acceptors"`
 	Workers   int    `json:"workers"`
-	Spin      string `json:"spin"`
+	// Spin is default, disabled or a positive poll-cycle count
+	Spin string `json:"spin"`
+	// SpinBudget is the budget the linked maws resolved Spin to. Empty is
+	// unknown, as in results recorded before the field existed.
+	SpinBudget string `json:"spin_budget,omitempty"`
+}
+
+// SpinOption maps Spin to EngineOptions.SpinBudget: default 0, disabled -1, or the count
+func (m EngineMethod) SpinOption() (int, error) {
+	switch m.Spin {
+	case "", "default":
+		return 0, nil
+	case "disabled":
+		return -1, nil
+	}
+	n, err := strconv.Atoi(m.Spin)
+	if err != nil || n <= 0 || strconv.Itoa(n) != m.Spin {
+		return 0, fmt.Errorf("engine spin %q invalid (want default, disabled or a positive count)", m.Spin)
+	}
+	return n, nil
 }
 
 // ValidAdmission accepts the zero-value HTTP policy used by adapter callers.

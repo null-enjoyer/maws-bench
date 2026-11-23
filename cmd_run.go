@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -234,6 +235,11 @@ func cmdRun(args []string) (runErr error) {
 	}
 
 	plans := buildMatrix(preset, mopts)
+	if slices.ContainsFunc(planLibs(plans), result.EngineProvider) {
+		if err := method.resolveSpinBudget(); err != nil {
+			return err
+		}
+	}
 	if len(plans) == 0 {
 		return fmt.Errorf("no cells for preset %q with the given filters", *presetName)
 	}
@@ -293,6 +299,10 @@ func cmdRun(args []string) (runErr error) {
 	for k, v := range method.settings() {
 		env.RunSettings[k] = v
 		overrides[k] = v
+	}
+	// An observed output, not a preset key: env.json and run.json only
+	if method.engine.SpinBudget != "" {
+		env.RunSettings["engine-spin-budget"] = method.engine.SpinBudget
 	}
 	run.RunSettings = env.RunSettings
 	specYAML, err := set.RawYAML(*presetName, overrides)

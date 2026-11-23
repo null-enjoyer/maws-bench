@@ -36,6 +36,27 @@ func TestEngineMethodKeepsPeersAndSeparatesVariants(t *testing.T) {
 	}
 }
 
+func TestEngineDefaultSpinNamesResolvedBudget(t *testing.T) {
+	cell := func(spin, budget string) result.Cell {
+		return result.Cell{Lib: "maws-engine", Workload: "latency",
+			Engine: &result.EngineMethod{Admission: "direct", Acceptors: 2, Workers: 8, Spin: spin, SpinBudget: budget}}
+	}
+	historical, before, after := cell("default", ""), cell("default", "128"), cell("default", "0")
+	if got := engineMethod(before); got != "direct,2-reuseport,8-workers,default(128)-spin" {
+		t.Fatal(got)
+	}
+	axes := map[string]bool{engineAxis(historical): true, engineAxis(before): true, engineAxis(after): true}
+	if len(axes) != 3 {
+		t.Fatalf("default spin merged across resolved budgets: %v", axes)
+	}
+	if got := engineMethod(cell("disabled", "0")); got != "direct,2-reuseport,8-workers,disabled-spin" {
+		t.Fatalf("disabled label changed: %s", got)
+	}
+	if engineAxis(cell("128", "128")) == engineAxis(before) {
+		t.Fatal("explicit count merged with default")
+	}
+}
+
 func TestEchoMethodIdentityAndHistoricalControls(t *testing.T) {
 	first := result.Cell{Lib: "fib", Workload: "echo", EchoLoadLibrary: "gorilla", EchoClient: "baseline"}
 	second := first

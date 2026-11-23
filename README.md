@@ -73,7 +73,7 @@ Command-line values override preset values.
 | `--engine-admission` | `http` | `http` uses the Engine handler. `direct` uses `Engine.Serve`. |
 | `--engine-acceptors` | `default` | One ordinary listener by default. A positive count (including `1`) uses `SO_REUSEPORT` on every listener, sharing one Engine. |
 | `--engine-workers` | `auto` | `auto` uses the server process's `runtime.NumCPU()` after placement. A positive integer fixes the count. |
-| `--engine-spin` | `default` | `default` uses the Engine spin budget. `disabled` parks immediately. |
+| `--engine-spin` | `default` | `default` leaves `SpinBudget` unset, so its meaning follows the linked maws. `disabled` parks immediately. A positive integer fixes the budget, such as `128`. |
 | `--server-keepalive` | `adapter-default` | TCP keepalive on accepted non-idle server sockets. `adapter-default` keeps each adapter's behavior: Go's 15 s listener default, but off for fib's native accept. `disabled` (no keepalive setsockopt) and `enabled-15s` (idle/interval 15 s, count 9) apply to every adapter. Idle cells always disable keepalive on both endpoints. |
 | `--echo-client` | `baseline` | `small-buffered` uses one Gorilla worker and a reusable read buffer per connection for 1–1024-byte raw echo. Larger and compressed messages use the concurrent baseline. |
 
@@ -81,8 +81,11 @@ The Engine flags apply to both maws Engine adapters. Each Engine result records 
 server adapter passed to maws (`server_runtime.engine`: admission, listener count, SO_REUSEPORT
 request, resolved workers, spin option) and fails when they differ from the request, so HTTP and
 direct admission compare at equal topology. These are the adapter's settings, not values read
-back from the sockets or the Engine. The echo method and server keepalive apply across all
-providers. Each result samples up to 64 accepted server sockets per probe and fails when their
+back from the sockets or the Engine. The exception is `spin_budget`, the budget the Engine resolved
+the spin option to. The cell records it in `engine.spin_budget` and fails when it cannot be read,
+and reports label `default` spin with it, such as `default(0)`, so runs against cores with
+different defaults never merge. The echo method and server keepalive apply across all providers.
+Each result samples up to 64 accepted server sockets per probe and fails when their
 `SO_KEEPALIVE` contradicts the effective policy; `server_keepalive` records the sample. A sample
 that resolves no socket, or whose probe failed, is `verified: unobserved` and is flagged in
 `asymmetry` instead of failing the cell. Churn probes three times inside warmup when warmup is at
