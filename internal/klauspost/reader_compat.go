@@ -1,8 +1,7 @@
 //go:build maws_flatereader
 
-// The maws_flatereader tag builds against a maws core from before the
-// writer-only FlateFactory (up to 519e8fe), whose factory also supplied the
-// inbound decoder. It keeps that core's klauspost decoding unchanged.
+// The maws_flatereader tag requires a core with maws.FlateReader and
+// a factory-provided inbound decoder. It selects klauspost in both directions.
 
 package klauspost
 

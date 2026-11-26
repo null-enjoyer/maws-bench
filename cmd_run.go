@@ -245,9 +245,7 @@ func cmdRun(args []string) (runErr error) {
 	if len(plans) == 0 {
 		return fmt.Errorf("no cells for preset %q with the given filters", *presetName)
 	}
-	// The report is anchored on an explicit per-group baseline: resolve it (flag over
-	// preset) and check it against the libraries this matrix will actually produce, so a
-	// missing or misrouted reference point fails now rather than after hours of cells
+	// Validate each group's baseline against the selected matrix before running cells
 	repOpts := report.Options{
 		BaseEpoll:  firstNonEmpty(*baseEpollF, preset.BaseEpoll),
 		BaseGPC:    firstNonEmpty(*baseGPCF, preset.BaseGPC),
@@ -784,9 +782,9 @@ examples:
 
 // cmdReport rebuilds report.md (and summary artifacts) from an existing results dir.
 // The per-group baselines come from the run's own preset.yml copy unless a flag
-// overrides them; an archived run whose preset predates those fields needs the flags.
+// overrides them. A run without recorded baselines requires explicit flags.
 // The chart palette is re-read from the preset catalog each render (not persisted), so
-// editing colors: recolors an old run.
+// changing colors recolors saved results.
 func cmdReport(args []string) error {
 	const usage = "usage: bench report [--base-epoll LIB] [--base-gpc LIB] [--base-stream LIB] [--values relative|absolute] [--presets FILE] <results-dir>"
 	fs := flag.NewFlagSet("report", flag.ContinueOnError)

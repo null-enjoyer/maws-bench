@@ -2,6 +2,5 @@
 
 package srv
 
-// mawsInbound is empty for a core from before the writer-only FlateFactory,
-// whose configured codec also decoded inbound messages
+// mawsInbound is empty when the configured codec also decodes inbound messages
 const mawsInbound = ""

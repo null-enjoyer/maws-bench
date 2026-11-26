@@ -47,8 +47,8 @@ func echoMethod(c result.Cell) string {
 	return c.EchoLoadLibrary + ":" + c.EchoClient
 }
 
-// Empty historical fields retain the old key. Fresh cells always record the
-// effective policy, including defaults, so an unspecified method stays distinct.
+// Empty fields omit the axis from the key. Recorded policies include defaults,
+// so an unspecified method stays distinct.
 func methodAxis(name, value string) string {
 	if value == "" {
 		return ""
@@ -84,7 +84,7 @@ func broadcastFanout(c result.Cell) string {
 	return c.BroadcastFanout
 }
 
-// broadcastProbes is empty for cells recorded before fan-out and probes were
+// broadcastProbes is empty when the fan-out method is unrecorded
 func broadcastProbes(c result.Cell) string {
 	if c.BroadcastFanout == "" {
 		return ""
@@ -115,8 +115,7 @@ func engineAxis(c result.Cell) string {
 	return methodAxis("engine", engineMethod(c))
 }
 
-// Prototype runs put method selectors in the manifest or echo asymmetries.
-// Old private Engine experiments could omit both, even when using direct Serve.
+// archivedMethods recovers explicitly recorded selectors from run manifests
 type archivedMethods struct {
 	Settings   map[string]string   `json:"run_settings"`
 	LoadClient string              `json:"load_client"`

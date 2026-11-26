@@ -19,7 +19,7 @@ func latencyMethodKey(c result.Cell) string {
 func latencyMethodLabel(c result.Cell) string {
 	m := c.LatencyMethod
 	if m == nil {
-		return "legacy timing/client/placement unspecified"
+		return "timing/client/placement unspecified"
 	}
 	return fmt.Sprintf("schedule v%d, %s warmup/%s window, %s buffers %d/%dB, %s", m.Version,
 		time.Duration(m.WarmupNs), time.Duration(m.DurationNs), m.Client, m.ReadBufferBytes, m.WriteBufferBytes, m.PinPolicy)

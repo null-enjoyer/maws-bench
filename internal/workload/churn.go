@@ -138,7 +138,7 @@ func (churnDriver) Run(wsURL string, ctrl *control.Client, p Params) (result.Res
 	}
 }
 
-// runChurnAdmission retains the historical clock, launch, snapshot and score order.
+// runChurnAdmission starts the clock before launching workers and snapshots before drain
 func runChurnAdmission(wsURL string, ctrl *control.Client, p Params) (result.Result, error) {
 	conc := p.Conns
 	if conc < 1 {
@@ -244,7 +244,7 @@ func runChurnAdmission(wsURL string, ctrl *control.Client, p Params) (result.Res
 	if !endBefore.IsZero() {
 		accounting.ResourceEndBeforeNs, accounting.ResourceEndAfterNs = endBefore.UnixNano(), endAfter.UnixNano()
 	}
-	accounting.ResourceInterval = "legacy unmatched interval: start-snapshot to admission-end-snapshot; denominator includes drain and startup successes outside snapshots"
+	accounting.ResourceInterval = "unmatched admission-window interval: start-snapshot to admission-end-snapshot; denominator includes drain and startup successes outside snapshots"
 	accounting.ResourceOps = hs
 	res, err := finishChurn(p, hists, hs, slow, accounting, s0, s1, ctrlReason)
 	res.KeepAliveObserved = keepAlive.merge(res.KeepAliveObserved)

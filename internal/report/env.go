@@ -32,8 +32,8 @@ type Env struct {
 	FDLimit      uint64            `json:"fd_limit"`         // soft file-descriptor limit
 	LibVersions  map[string]string `json:"lib_versions"`     // module versions of the libraries under test
 	Preset       string            `json:"preset,omitempty"` // preset the run was launched with
-	// GOGC is the effective GC percent, negative when the collector is off. 0 means
-	// the manifest predates the field
+	// GOGC is the effective GC percent, negative when the collector is off.
+	// A missing JSON field decodes to zero.
 	GOGC int `json:"gogc,omitempty"`
 	// GOMEMLIMIT is the effective soft memory limit in bytes, 0 when unset
 	GOMEMLIMIT int64 `json:"gomemlimit,omitempty"`

@@ -31,8 +31,7 @@ func Regress(baselinePath, summaryPath string, throughputDropPct float64) (regre
 		if c.Cell.Workload == "churn" && !c.Cell.ChurnMethod.Complete() {
 			continue
 		}
-		// Some historical prototype binaries ran both ordinary HTTP and direct
-		// admission without recording either choice, even in the run manifest.
+		// Unspecified admission methods cannot establish comparable Engine cells
 		if result.EngineProvider(c.Cell.Lib) && engineMethod(c.Cell) == "" {
 			continue
 		}

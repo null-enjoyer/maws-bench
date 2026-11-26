@@ -18,7 +18,7 @@ import (
 )
 
 // maws records its own inbound decoder except in compatibility builds for a
-// core whose factory also decoded; peers decode with their configured codec
+// core whose factory also decodes; peers decode with their configured codec
 func TestDeflateInboundDecoder(t *testing.T) {
 	for _, lib := range []string{"maws-conn", "maws-engine-klauspost", "maws-stream-klauspost", "gws", "gobwas"} {
 		a, err := Get(lib)

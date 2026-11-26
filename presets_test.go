@@ -771,8 +771,7 @@ func TestRawYAMLStampsBaselines(t *testing.T) {
 		t.Errorf("presetBaselines = %q/%q/%q, want nbio/gws/gorilla-stream", epoll, gpc, stream)
 	}
 
-	// An archived run that predates the fields resolves nothing: the flags must supply
-	// the reference point rather than a silent default being invented
+	// Missing baseline fields require flags rather than an inferred reference point
 	old := filepath.Join(dir, "old.yml")
 	if err := os.WriteFile(old, []byte("legacy:\n  reps: 3\n"), 0o644); err != nil {
 		t.Fatal(err)

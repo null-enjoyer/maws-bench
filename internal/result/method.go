@@ -15,8 +15,7 @@ type EngineMethod struct {
 	Workers   int    `json:"workers"`
 	// Spin is default, disabled or a positive poll-cycle count
 	Spin string `json:"spin"`
-	// SpinBudget is the budget the linked maws resolved Spin to. Empty is
-	// unknown, as in results recorded before the field existed.
+	// SpinBudget is the budget the linked maws resolved Spin to. Empty means unknown.
 	SpinBudget string `json:"spin_budget,omitempty"`
 }
 
@@ -107,7 +106,7 @@ const (
 	ChurnReadyWorkers    = "ready-workers"
 )
 
-// ChurnMethod records effective settings. Historical omissions stay unknown:
+// ChurnMethod records effective settings. Omitted fields stay unknown:
 // nil durations differ from a recorded zero warmup; version 0/timing "" are unknown.
 type ChurnMethod struct {
 	Version    int    `json:"version"`

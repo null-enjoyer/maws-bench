@@ -53,12 +53,12 @@ sample can resolve no socket; it is then flagged as unobserved, not passed.
 
 The structured cell `churn_method` includes version, timing policy, actual load
 library, warmup and duration. Parent processes verify the child's reported
-method. These fields split summaries, comparisons and report rows. Old records
-remain readable; raw duration and explicit manifest client/plan durations can be
-recovered. Missing settings remain unknown (`null` duration, empty client/timing,
-version 0), and incomplete historical methods are excluded from regression
-comparison. Accounting version 0 has unknown completion boundaries, even when
-an old record is decoded into a struct with zero-valued new counters.
+method. These fields split summaries, comparisons and report rows. Records
+without method fields can supply raw duration and explicit manifest client/plan
+durations. Missing settings remain unknown (`null` duration, empty client/timing,
+version 0), and incomplete methods are excluded from regression comparison.
+Accounting version 0 has unknown completion boundaries; zero-valued counters
+from absent JSON fields do not establish those boundaries.
 
 The operation is an uncompressed binary `ping` (4 bytes), followed by transport
 close with SO_LINGER=0. Cell payload/size are metadata, not the probe bytes.

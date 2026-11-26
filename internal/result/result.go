@@ -166,7 +166,7 @@ type ErrorSample struct {
 
 // DeflateSettings identifies a codec and its outbound compression policy.
 // Inbound names a library's own inbound decoder. Empty means Codec decodes
-// inbound messages too, as in every record that predates the field.
+// inbound messages too.
 type DeflateSettings struct {
 	Codec            string `json:"codec"`
 	Version          string `json:"version"`
@@ -185,11 +185,11 @@ type CompressionProfile struct {
 	ClientLibrary string          `json:"client_library"`
 }
 
-// ChurnErrorSample retains the churn sample name for existing readers
+// ChurnErrorSample describes a failed churn probe
 type ChurnErrorSample = ErrorSample
 
 // LatencyMethod separates measurements with different timing, client or placement contracts.
-// A nil method preserves the identity of historical records with unknown settings.
+// A nil method identifies records with unspecified settings.
 type LatencyMethod struct {
 	Version          int    `json:"version"`
 	WarmupNs         int64  `json:"warmup_ns"`
@@ -277,8 +277,7 @@ type Result struct {
 	RSSEnd      uint64  `json:"rss_end"`              // server RSS after the run (bytes)
 	RSSSource   string  `json:"rss_source,omitempty"` // how RSS was read (smaps_rollup.Pss, status.VmRSS)
 
-	// Server GC and heap over the measured window. Nil means not recorded
-	// (results from before these fields, or a snapshot without memory stats).
+	// Server GC and heap over the measured window. Nil means not recorded.
 	ServerGCs    *int64  `json:"server_gcs,omitempty"`     // GC cycles completed between the window's snapshots
 	HeapInuseEnd *uint64 `json:"heap_inuse_end,omitempty"` // in-use heap span bytes at window end
 	HeapAllocEnd *uint64 `json:"heap_alloc_end,omitempty"` // allocated heap object bytes at window end

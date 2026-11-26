@@ -355,8 +355,8 @@ func (s *presetSet) RawYAML(name string, overrides map[string]any) (string, erro
 }
 
 // presetBaselines reads the per-group baselines from a results dir's preset.yml -
-// the reference point recorded with the run. A file that predates the fields (or
-// does not parse) resolves nothing, and the flags must supply them.
+// the reference point recorded with the run. Missing fields and parse failures
+// resolve nothing, and the flags must supply them.
 func presetBaselines(path string) (epoll, gpc, stream string) {
 	b, err := os.ReadFile(path)
 	if err != nil {
@@ -560,10 +560,7 @@ func (p Preset) validate() error {
 			return fmt.Errorf("preset %q: libs: unknown library %q (valid: %s)", p.Name, l, strings.Join(srv.Keys(), " "))
 		}
 	}
-	// The report baselines are checked here like every other field: a typo caught at
-	// load is a typo the operator sees now, instead of one that runs, is stamped into
-	// a results dir, and only surfaces on some later run that happens to include that
-	// group
+	// Validate baselines on load, including groups absent from the selected workloads
 	if err := report.ValidateBaselineFields(report.Options{
 		BaseEpoll: p.BaseEpoll, BaseGPC: p.BaseGPC, BaseStream: p.BaseStream,
 	}); err != nil {

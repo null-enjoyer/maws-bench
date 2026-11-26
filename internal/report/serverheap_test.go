@@ -10,7 +10,7 @@ import (
 	"github.com/null-enjoyer/maws-bench/internal/result"
 )
 
-// Server GC and heap fields are optional: historical reps without them are
+// Server GC and heap fields are optional: repetitions without them are
 // left out of the summary instead of counting as zero, and a cell with none
 // recorded has no such metric or CSV row
 func TestServerHeapMetricsOptional(t *testing.T) {
