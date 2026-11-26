@@ -105,7 +105,7 @@ func TestReconstructNormalAndCI(t *testing.T) {
 	// Order-statistic CI (n<=5): the label is "(range)"
 	rOrder := rowEntry{byLib: map[string]CellSummary{
 		"maws-engine": okCellCI(m, 1000, 600, 1400, false), // ±40% (range)
-		"gws":          okCellCI(m, 900, 880, 920, false),
+		"gws":         okCellCI(m, 900, 880, 920, false),
 	}}
 	assertReconstructsOracle(t, rOrder, cols, m, false)
 	// Spot-check the exact suffix label so a bootstrap/order-stat mixup is caught
@@ -321,7 +321,7 @@ func TestReconstructSoundBoundTag(t *testing.T) {
 	cols := []string{"maws-engine", "gws"}
 	bnd := rowEntry{byLib: map[string]CellSummary{
 		"maws-engine": cbCellCI(m, 120000, 118000, 122000, false), // client-bound => floor
-		"gws":          okCellCI(m, 90000, 89000, 91000, false),
+		"gws":         okCellCI(m, 90000, 89000, 91000, false),
 	}}
 	assertReconstructsOracle(t, bnd, cols, m, false)
 	c := projectRowCells(bnd, cols, m, false)["maws-engine"]

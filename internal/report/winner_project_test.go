@@ -50,12 +50,12 @@ func TestProjectedTwoGroupBolding(t *testing.T) {
 	cols := []string{"maws-engine", "nbio", "maws-conn", "gorilla", "coder", "gws", "gobwas"}
 	r := rowEntry{byLib: map[string]CellSummary{
 		"maws-engine": mk(1000), // best in Event-loop group
-		"nbio":         mk(800),
+		"nbio":        mk(800),
 		"maws-conn":   mk(500),
-		"gorilla":      mk(700), // best in Goroutine-per-connection group
-		"coder":        mk(600),
-		"gws":          mk(650),
-		"gobwas":       mk(400),
+		"gorilla":     mk(700), // best in Goroutine-per-connection group
+		"coder":       mk(600),
+		"gws":         mk(650),
+		"gobwas":      mk(400),
 	}}
 
 	assertIsBestMatchesGroupBests(t, r, cols, m, false)
@@ -76,8 +76,8 @@ func TestProjectedOverlappingCITie(t *testing.T) {
 	cols := []string{"maws-conn", "gorilla", "coder"}
 	r := rowEntry{byLib: map[string]CellSummary{
 		"maws-conn": okCellCI(m, 4487, 4400, 4560, false),
-		"gorilla":    okCellCI(m, 4371, 4300, 4450, false),
-		"coder":      okCellCI(m, 3940, 3900, 3980, false),
+		"gorilla":   okCellCI(m, 4371, 4300, 4450, false),
+		"coder":     okCellCI(m, 3940, 3900, 3980, false),
 	}}
 	assertIsBestMatchesGroupBests(t, r, cols, m, false)
 	got := projectedIsBest(r, cols, m, false)
@@ -90,7 +90,7 @@ func TestProjectedOverlappingCITie(t *testing.T) {
 
 	solo := rowEntry{byLib: map[string]CellSummary{
 		"maws-conn": okCellCI(m, 4487, 4450, 4520, false),
-		"gorilla":    okCellCI(m, 4000, 3950, 4060, false),
+		"gorilla":   okCellCI(m, 4000, 3950, 4060, false),
 	}}
 	assertIsBestMatchesGroupBests(t, solo, cols, m, false)
 	got = projectedIsBest(solo, cols, m, false)
@@ -106,7 +106,7 @@ func TestProjectedNoisyLeaderNoSoleBold(t *testing.T) {
 	cols := []string{"maws-engine", "nbio"}
 	sole := rowEntry{byLib: map[string]CellSummary{
 		"maws-engine": okCellCI(m, 100000, 98000, 102000, true), // noisy, disjoint
-		"nbio":         okCellCI(m, 50000, 49000, 51000, false),
+		"nbio":        okCellCI(m, 50000, 49000, 51000, false),
 	}}
 	assertIsBestMatchesGroupBests(t, sole, cols, m, false)
 	if got := projectedIsBest(sole, cols, m, false); len(got) != 0 {
@@ -123,7 +123,7 @@ func TestProjectedNoisyLeaderNoSoleBold(t *testing.T) {
 
 	tie := rowEntry{byLib: map[string]CellSummary{
 		"maws-engine": okCellCI(m, 100000, 95000, 105000, true),
-		"nbio":         okCellCI(m, 96000, 94000, 99000, false),
+		"nbio":        okCellCI(m, 96000, 94000, 99000, false),
 	}}
 	assertIsBestMatchesGroupBests(t, tie, cols, m, false)
 	got := projectedIsBest(tie, cols, m, false)
@@ -148,7 +148,7 @@ func TestProjectedBimodalWidenedInterval(t *testing.T) {
 	// Contender inside the mode span: a tie, both bold
 	inSpan := rowEntry{byLib: map[string]CellSummary{
 		"maws-engine": bimodal,
-		"nbio":         okCellCI(m, 78000, 76000, 80000, false),
+		"nbio":        okCellCI(m, 78000, 76000, 80000, false),
 	}}
 	assertIsBestMatchesGroupBests(t, inSpan, cols, m, false)
 	got := projectedIsBest(inSpan, cols, m, false)
@@ -176,7 +176,7 @@ func TestProjectedBimodalWidenedInterval(t *testing.T) {
 	// Contender below both modes: bimodal leader must not be a sole bold
 	below := rowEntry{byLib: map[string]CellSummary{
 		"maws-engine": bimodal,
-		"nbio":         okCellCI(m, 15000, 14500, 15500, false),
+		"nbio":        okCellCI(m, 15000, 14500, 15500, false),
 	}}
 	assertIsBestMatchesGroupBests(t, below, cols, m, false)
 	if got := projectedIsBest(below, cols, m, false); len(got) != 0 {
@@ -192,8 +192,8 @@ func TestProjectedBoundVsOkOverlapTie(t *testing.T) {
 	cols := []string{"maws-engine", "gws", "nbio"}
 	r := rowEntry{byLib: map[string]CellSummary{
 		"maws-engine": cbCellCI(m, 86500, 82000, 90000, false), // bound leader
-		"gws":          okCellCI(m, 85000, 83000, 88000, false), // overlaps: tie
-		"nbio":         okCellCI(m, 70000, 69000, 71000, false), // disjoint: loses
+		"gws":         okCellCI(m, 85000, 83000, 88000, false), // overlaps: tie
+		"nbio":        okCellCI(m, 70000, 69000, 71000, false), // disjoint: loses
 	}}
 	assertIsBestMatchesGroupBests(t, r, cols, m, false)
 	got := projectedIsBest(r, cols, m, false)

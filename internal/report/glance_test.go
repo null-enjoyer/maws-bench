@@ -152,8 +152,8 @@ func TestGlanceBaselineStanding(t *testing.T) {
 	// Baseline leads: compared to the runner-up, positive
 	lead := rowEntry{byLib: map[string]CellSummary{
 		"maws-conn": okCell(mb, 2292.6),
-		"gorilla":    okCell(mb, 2100.0),
-		"coder":      okCell(mb, 2028.0),
+		"gorilla":   okCell(mb, 2100.0),
+		"coder":     okCell(mb, 2028.0),
 	}}
 	if got, want := renderGlanceCell(lead, cols, gpc, mb, false, "maws-conn"), "maws-conn +9% (gorilla)"; got != want {
 		t.Errorf("leading baseline cell = %q, want %q", got, want)
@@ -169,7 +169,7 @@ func TestGlanceBaselineStanding(t *testing.T) {
 	const p99 = "p99_ns"
 	lat := rowEntry{byLib: map[string]CellSummary{
 		"maws-conn": okCell(p99, 100),
-		"gorilla":    okCell(p99, 130),
+		"gorilla":   okCell(p99, 130),
 	}}
 	if got, want := renderGlanceCell(lat, cols, gpc, p99, true, "maws-conn"), "maws-conn +30% (gorilla)"; got != want {
 		t.Errorf("lower-is-better leading cell = %q, want %q", got, want)
@@ -262,7 +262,7 @@ func TestGlanceNoiseSurvivesWithoutARival(t *testing.T) {
 	// gap rather than read as the sole-entrant one
 	degenerate := rowEntry{byLib: map[string]CellSummary{
 		"maws-engine": okCellCI(mb, 4200, 2000, 6000, true),
-		"nbio":         okCell(mb, 0),
+		"nbio":        okCell(mb, 0),
 	}}
 	if got, want := renderGlanceCell(degenerate, cols, el, mb, false, "maws-engine"), "maws-engine ⚠noisy (nbio, measures 0)"; got != want {
 		t.Errorf("noisy baseline with a degenerate rival = %q, want %q", got, want)
@@ -281,7 +281,7 @@ func TestGlanceSoleEntrantIsNotSpentOnARivalThatRan(t *testing.T) {
 	// cell names it and says what stands in the way of a gap
 	ran := rowEntry{byLib: map[string]CellSummary{
 		"maws-conn": okCell(mb, 1005),
-		"gorilla":    {Status: "ok", Reps: 5, Metrics: map[string]stat.Summary{mb: bimodal}},
+		"gorilla":   {Status: "ok", Reps: 5, Metrics: map[string]stat.Summary{mb: bimodal}},
 	}}
 	if got, want := renderGlanceCell(ran, cols, gpc, mb, true, "maws-conn"), "maws-conn (gorilla, bimodal)"; got != want {
 		t.Errorf("rival that ran but backs no gap = %q, want %q", got, want)
@@ -296,7 +296,7 @@ func TestGlanceSoleEntrantIsNotSpentOnARivalThatRan(t *testing.T) {
 	// which is exactly what the bare name means
 	skipped := rowEntry{byLib: map[string]CellSummary{
 		"maws-conn": okCell(mb, 1005),
-		"gorilla":    {Status: "skip", Reason: "no TLS"},
+		"gorilla":   {Status: "skip", Reason: "no TLS"},
 	}}
 	if got, want := renderGlanceCell(skipped, cols, gpc, mb, true, "maws-conn"), "maws-conn"; got != want {
 		t.Errorf("sole measured entrant = %q, want %q", got, want)
@@ -319,8 +319,8 @@ func TestGlanceBoundRivalIsStatedEitherWayRound(t *testing.T) {
 	// and above every measured member
 	ahead := rowEntry{byLib: map[string]CellSummary{
 		"maws-conn": okCell(mb, 150),
-		"gws":        cbCell(mb, 200),
-		"gorilla":    okCell(mb, 120),
+		"gws":       cbCell(mb, 200),
+		"gorilla":   okCell(mb, 120),
 	}}
 	if got, want := renderGlanceCell(ahead, cols, gpc, mb, false, "maws-conn"), "maws-conn -33% or worse (gws, floor)"; got != want {
 		t.Errorf("leading bound = %q, want %q", got, want)
@@ -331,8 +331,8 @@ func TestGlanceBoundRivalIsStatedEitherWayRound(t *testing.T) {
 	// gorilla here would state +25% against a library the run puts third.
 	behind := rowEntry{byLib: map[string]CellSummary{
 		"maws-conn": okCell(mb, 150),
-		"gws":        cbCell(mb, 140),
-		"gorilla":    okCell(mb, 120),
+		"gws":       cbCell(mb, 140),
+		"gorilla":   okCell(mb, 120),
 	}}
 	got := renderGlanceCell(behind, cols, gpc, mb, false, "maws-conn")
 	if want := "maws-conn ~tie or worse (gws, floor)"; got != want {
@@ -348,8 +348,8 @@ func TestGlanceBoundRivalIsStatedEitherWayRound(t *testing.T) {
 	// bold one section below withholds, against a library that same bold ranks third.
 	third := rowEntry{byLib: map[string]CellSummary{
 		"maws-conn": okCell(mb, 150),
-		"gws":        cbCell(mb, 100),
-		"gorilla":    okCell(mb, 120),
+		"gws":       cbCell(mb, 100),
+		"gorilla":   okCell(mb, 120),
 	}}
 	if best := groupBests(third, cols, mb, false); !best["maws-conn"] || !best["gws"] || best["gorilla"] {
 		t.Fatalf("fixture invariant broken: bold set = %v, want the baseline sharing it with the bound "+
@@ -373,8 +373,8 @@ func TestGlanceRivalIsTheBestMember(t *testing.T) {
 	// gorilla measured 200 is the real leader; gws is only bound at a floor of 160
 	r := rowEntry{byLib: map[string]CellSummary{
 		"maws-conn": okCell(mb, 150),
-		"gorilla":    okCell(mb, 200),
-		"gws":        cbCell(mb, 160),
+		"gorilla":   okCell(mb, 200),
+		"gws":       cbCell(mb, 160),
 	}}
 	if got, want := renderGlanceCell(r, cols, gpc, mb, false, "maws-conn"), "maws-conn -33% (gorilla)"; got != want {
 		t.Errorf("cell = %q, want the measured leader %q", got, want)
@@ -384,8 +384,8 @@ func TestGlanceRivalIsTheBestMember(t *testing.T) {
 	const p99 = "p99_ns"
 	lat := rowEntry{byLib: map[string]CellSummary{
 		"maws-conn": okCell(p99, 200),
-		"gorilla":    okCell(p99, 160),
-		"gws":        cbCell(p99, 120),
+		"gorilla":   okCell(p99, 160),
+		"gws":       cbCell(p99, 120),
 	}}
 	if got, want := renderGlanceCell(lat, cols, gpc, p99, true, "maws-conn"), "maws-conn -67% or worse (gws, ceiling)"; got != want {
 		t.Errorf("cell = %q, want the leading bound %q", got, want)
@@ -400,7 +400,7 @@ func TestGlanceBoundRivalAdmitsNoTie(t *testing.T) {
 
 	overlap := rowEntry{byLib: map[string]CellSummary{
 		"maws-conn": okCellCI(mb, 150, 140, 300, false),
-		"gws":        cbCellCI(mb, 200, 180, 220, false),
+		"gws":       cbCellCI(mb, 200, 180, 220, false),
 	}}
 	got := renderGlanceCell(overlap, cols, gpc, mb, false, "maws-conn")
 	if got != "maws-conn ~tie or worse (gws, floor)" {
@@ -413,7 +413,7 @@ func TestGlanceBoundRivalAdmitsNoTie(t *testing.T) {
 	// Clear of the floor's lower end: the deficit is established, and still one-sided
 	disjoint := rowEntry{byLib: map[string]CellSummary{
 		"maws-conn": okCellCI(mb, 150, 140, 160, false),
-		"gws":        cbCellCI(mb, 200, 180, 220, false),
+		"gws":       cbCellCI(mb, 200, 180, 220, false),
 	}}
 	if got, want := renderGlanceCell(disjoint, cols, gpc, mb, false, "maws-conn"), "maws-conn -33% or worse (gws, floor)"; got != want {
 		t.Errorf("disjoint bound rival = %q, want %q", got, want)
@@ -433,8 +433,8 @@ func TestGlanceBimodalRivalIsNamedNotSkipped(t *testing.T) {
 	bimodal := stat.Summary{N: 5, Median: 3000, Bimodal: true, ModeLo: 1000, ModeHi: 5000, ModeLoN: 2, ModeHiN: 3}
 	r := rowEntry{byLib: map[string]CellSummary{
 		"maws-conn": okCellCI(mb, 500, 495, 505, false),
-		"gorilla":    {Status: "ok", Reps: 5, Metrics: map[string]stat.Summary{mb: bimodal}},
-		"coder":      okCellCI(mb, 400, 395, 405, false),
+		"gorilla":   {Status: "ok", Reps: 5, Metrics: map[string]stat.Summary{mb: bimodal}},
+		"coder":     okCellCI(mb, 400, 395, 405, false),
 	}}
 	got := renderGlanceCell(r, cols, gpc, mb, false, "maws-conn")
 	if want := "maws-conn (gorilla, bimodal)"; got != want {
@@ -453,8 +453,8 @@ func TestGlanceBimodalRivalIsNamedNotSkipped(t *testing.T) {
 	// neither mode, so it states no percent either
 	biBound := rowEntry{byLib: map[string]CellSummary{
 		"maws-conn": okCellCI(mb, 500, 495, 505, false),
-		"gorilla":    {Status: "client_bound", Reps: 5, BoundMetrics: map[string]stat.Summary{mb: bimodal}},
-		"coder":      okCellCI(mb, 400, 395, 405, false),
+		"gorilla":   {Status: "client_bound", Reps: 5, BoundMetrics: map[string]stat.Summary{mb: bimodal}},
+		"coder":     okCellCI(mb, 400, 395, 405, false),
 	}}
 	if got, want := renderGlanceCell(biBound, cols, gpc, mb, false, "maws-conn"), "maws-conn (gorilla, bimodal)"; got != want {
 		t.Errorf("bimodal bound rival = %q, want %q", got, want)
@@ -465,8 +465,8 @@ func TestGlanceBimodalRivalIsNamedNotSkipped(t *testing.T) {
 	weak := stat.Summary{N: 5, Median: 300, Bimodal: true, ModeLo: 200, ModeHi: 400, ModeLoN: 2, ModeHiN: 3}
 	ranked := rowEntry{byLib: map[string]CellSummary{
 		"maws-conn": okCellCI(mb, 500, 495, 505, false),
-		"gorilla":    {Status: "ok", Reps: 5, Metrics: map[string]stat.Summary{mb: weak}},
-		"coder":      okCellCI(mb, 400, 395, 405, false),
+		"gorilla":   {Status: "ok", Reps: 5, Metrics: map[string]stat.Summary{mb: weak}},
+		"coder":     okCellCI(mb, 400, 395, 405, false),
 	}}
 	if got, want := renderGlanceCell(ranked, cols, gpc, mb, false, "maws-conn"), "maws-conn +25% (coder)"; got != want {
 		t.Errorf("bimodal member ranked below the runner-up = %q, want %q", got, want)
@@ -488,7 +488,7 @@ func TestGlancePercentNeedsARatioOnBothSides(t *testing.T) {
 	// the column is read at, and the reason names that rather than claiming nothing is stated
 	tiny := rowEntry{byLib: map[string]CellSummary{
 		"maws-conn": okCell(bc, 0.4),
-		"gorilla":    okCell(bc, 100),
+		"gorilla":   okCell(bc, 100),
 	}}
 	if got, want := renderGlanceCell(tiny, cols, gpc, bc, true, "maws-conn"),
 		"maws-conn (no gap: rounds to nothing at its column's ordinary precision)"; got != want {
@@ -503,7 +503,7 @@ func TestGlancePercentNeedsARatioOnBothSides(t *testing.T) {
 	// and the rival named with what stands in the way
 	rivalTiny := rowEntry{byLib: map[string]CellSummary{
 		"maws-conn": okCell(bc, 100),
-		"gorilla":    okCell(bc, 0.4),
+		"gorilla":   okCell(bc, 0.4),
 	}}
 	if got, want := renderGlanceCell(rivalTiny, cols, gpc, bc, true, "maws-conn"),
 		"maws-conn (gorilla, rounds to nothing at its column's ordinary precision)"; got != want {
@@ -539,7 +539,7 @@ func TestGlanceTieAndNoise(t *testing.T) {
 
 	overlap := rowEntry{byLib: map[string]CellSummary{
 		"maws-engine": okCellCI(mb, 2292.6, 2250, 2340, false),
-		"nbio":         okCellCI(mb, 2028.0, 2000, 2260, false), // upper CI reaches into the baseline's
+		"nbio":        okCellCI(mb, 2028.0, 2000, 2260, false), // upper CI reaches into the baseline's
 	}}
 	if got, want := renderGlanceCell(overlap, cols, el, mb, false, "maws-engine"), "maws-engine ~tie (nbio)"; got != want {
 		t.Errorf("overlapping-CI cell = %q, want %q", got, want)
@@ -547,7 +547,7 @@ func TestGlanceTieAndNoise(t *testing.T) {
 
 	noisyBase := rowEntry{byLib: map[string]CellSummary{
 		"maws-engine": okCellCI(mb, 2292.6, 2250, 2340, true),
-		"nbio":         okCellCI(mb, 2028.0, 2000, 2050, false),
+		"nbio":        okCellCI(mb, 2028.0, 2000, 2050, false),
 	}}
 	if got, want := renderGlanceCell(noisyBase, cols, el, mb, false, "maws-engine"), "maws-engine +13%⚠ (nbio)"; got != want {
 		t.Errorf("noisy-baseline cell = %q, want %q", got, want)
@@ -555,7 +555,7 @@ func TestGlanceTieAndNoise(t *testing.T) {
 
 	noisyTarget := rowEntry{byLib: map[string]CellSummary{
 		"maws-engine": okCellCI(mb, 2292.6, 2250, 2340, false),
-		"nbio":         okCellCI(mb, 2028.0, 2000, 2050, true),
+		"nbio":        okCellCI(mb, 2028.0, 2000, 2050, true),
 	}}
 	if got, want := renderGlanceCell(noisyTarget, cols, el, mb, false, "maws-engine"), "maws-engine +13%⚠ (nbio)"; got != want {
 		t.Errorf("noisy-target cell = %q, want %q", got, want)
@@ -563,7 +563,7 @@ func TestGlanceTieAndNoise(t *testing.T) {
 
 	clean := rowEntry{byLib: map[string]CellSummary{
 		"maws-engine": okCellCI(mb, 2292.6, 2250, 2340, false),
-		"nbio":         okCellCI(mb, 2028.0, 2000, 2050, false),
+		"nbio":        okCellCI(mb, 2028.0, 2000, 2050, false),
 	}}
 	if got, want := renderGlanceCell(clean, cols, el, mb, false, "maws-engine"), "maws-engine +13% (nbio)"; got != want {
 		t.Errorf("clean disjoint cell = %q, want %q", got, want)
@@ -580,8 +580,8 @@ func TestGlanceBoundTargetNeverBacksAPointGap(t *testing.T) {
 	gpc := gpcLoop()
 	r := rowEntry{byLib: map[string]CellSummary{
 		"maws-conn": okCell(mb, 2292.6),
-		"gorilla":    cbCell(mb, 2280.0), // out-ranks coder, and its truth can only be higher
-		"coder":      okCell(mb, 2000.0),
+		"gorilla":   cbCell(mb, 2280.0), // out-ranks coder, and its truth can only be higher
+		"coder":     okCell(mb, 2000.0),
 	}}
 	got := renderGlanceCell(r, cols, gpc, mb, false, "maws-conn")
 	if want := "maws-conn ~tie or worse (gorilla, floor)"; got != want {
@@ -645,7 +645,7 @@ func TestGlanceBimodalBaseline(t *testing.T) {
 	}}}
 	r := rowEntry{byLib: map[string]CellSummary{
 		"maws-engine": bimodal,
-		"nbio":         okCellCI(m, 78000, 76000, 80000, false),
+		"nbio":        okCellCI(m, 78000, 76000, 80000, false),
 	}}
 	got := renderGlanceCell(r, cols, el, m, false, "maws-engine")
 	if got != "maws-engine ⚠noisy (no gap: bimodal)" {
@@ -670,8 +670,8 @@ func TestGlanceCellsPerBaseline(t *testing.T) {
 	gpc := gpcLoop()
 	r := rowEntry{byLib: map[string]CellSummary{
 		"maws-conn": okCellCI(mb, 2292.6, 2250, 2340, false),
-		"gorilla":    okCellCI(mb, 2100.0, 2060, 2140, false),
-		"coder":      okCellCI(mb, 2028.0, 2000, 2050, false),
+		"gorilla":   okCellCI(mb, 2100.0, 2060, 2140, false),
+		"coder":     okCellCI(mb, 2028.0, 2000, 2050, false),
 	}}
 	gc := projectGlanceCells(r, cols, gpc, MetricDef{Metric: mb}, "maws-conn")
 	if gc.Base != "maws-conn" {
@@ -724,8 +724,8 @@ func TestTieAndBoldAgreeAboutOneBoundPair(t *testing.T) {
 	gpc := gpcLoop()
 	r := rowEntry{byLib: map[string]CellSummary{
 		"maws-conn": okCellCI(mb, 1500, 1450, 1550, false),
-		"gorilla":    okCellCI(mb, 900, 880, 920, false),
-		"gws":        cbCellCI(mb, 1200, 1188, 1212, false),
+		"gorilla":   okCellCI(mb, 900, 880, 920, false),
+		"gws":       cbCellCI(mb, 1200, 1188, 1212, false),
 	}}
 	// The fixture is the shape that separates the two readings: as a two-sided interval the
 	// bound sits wholly below the baseline, as the one-sided one it is it reaches past it
@@ -875,8 +875,8 @@ func TestResultsRivalIsTheMemberTheBoldRanksFirst(t *testing.T) {
 	}}}
 	r := rowEntry{byLib: map[string]CellSummary{
 		"maws-conn": okCellCI(p99, 203600, 194900, 216400, true),
-		"gws":        okCellCI(p99, 543600, 488700, 597000, false),
-		"coder":      coder,
+		"gws":       okCellCI(p99, 543600, 488700, 597000, false),
+		"coder":     coder,
 	}}
 	// The fixture is the shape that separates the two rankings: gws has the better median of
 	// the two others, coder is the one the intervals cannot separate from the baseline

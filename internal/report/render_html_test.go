@@ -16,9 +16,9 @@ func ptrF(v float64) *float64 { return &v }
 // package holds no palette of its own, it takes one through Options.Colors). A family (base +
 // -stream) shares one hex, which the per-panel distinctness assertion below needs
 var fixturePalette = map[string]string{
-	"maws-engine":   "#ef4444",
-	"maws-conn":     "#ef4444",
-	"maws-stream":   "#ef4444",
+	"maws-engine":    "#ef4444",
+	"maws-conn":      "#ef4444",
+	"maws-stream":    "#ef4444",
 	"gws":            "#3b82f6",
 	"nbio":           "#a855f7",
 	"gorilla":        "#f59e0b",

@@ -29,10 +29,10 @@ func TestPlotEligibilityMixedStatus(t *testing.T) {
 
 	r := rowEntry{byLib: map[string]CellSummary{
 		"maws-engine": okCellCI(m, 100000, 98000, 102000, false), // OK clean
-		"gws":          cbCellCI(m, 90000, 85000, 95000, false),   // sound bound (floor)
-		"nbio":         bimodal,                                   // bimodal
+		"gws":         cbCellCI(m, 90000, 85000, 95000, false),   // sound bound (floor)
+		"nbio":        bimodal,                                   // bimodal
 		"maws-conn":   underLoad,                                 // under-load
-		"gorilla":      saturated,                                 // saturated
+		"gorilla":     saturated,                                 // saturated
 	}}
 
 	cells := projectRowCells(r, cols, m, false)
@@ -77,7 +77,7 @@ func TestPlotEligibilityAllTables(t *testing.T) {
 	cols := []string{"maws-engine", "gws"}
 	r := rowEntry{byLib: map[string]CellSummary{
 		"maws-engine": okCellCI(m, 1000, 950, 1050, false),
-		"gws":          okCellCI(m, 2000, 1950, 2050, false),
+		"gws":         okCellCI(m, 2000, 1950, 2050, false),
 	}}
 
 	cells := projectRowCells(r, cols, m, true)

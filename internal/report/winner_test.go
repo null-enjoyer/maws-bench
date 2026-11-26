@@ -40,15 +40,15 @@ func TestGroupBoldingPerGroup(t *testing.T) {
 		"maws-stream", "gorilla-stream", "coder-stream", ungroupedLib}
 	r := rowEntry{byLib: map[string]CellSummary{
 		"maws-engine": mk(1000), // best in the event-loop group
-		"nbio":         mk(800),
+		"nbio":        mk(800),
 		"maws-conn":   mk(500),
-		"gorilla":      mk(700), // best in the goroutine-per-conn group
-		"coder":        mk(600),
-		"gws":          mk(650),
-		"gobwas":       mk(400),
+		"gorilla":     mk(700), // best in the goroutine-per-conn group
+		"coder":       mk(600),
+		"gws":         mk(650),
+		"gobwas":      mk(400),
 		// The streaming-API group ranks inside itself: its best is not the row's best,
 		// and the row's best is not one of its members
-		"maws-stream":   mk(900),
+		"maws-stream":    mk(900),
 		"gorilla-stream": mk(950), // best in the streaming-API group
 		"coder-stream":   mk(600),
 		ungroupedLib:     mk(2000), // outranks every column and is in no group
@@ -80,8 +80,8 @@ func TestOverlappingCITie(t *testing.T) {
 	cols := []string{"maws-conn", "gorilla", "coder"}
 	r := rowEntry{byLib: map[string]CellSummary{
 		"maws-conn": okCellCI(m, 4487, 4400, 4560, false), // leader by median
-		"gorilla":    okCellCI(m, 4371, 4300, 4450, false), // CI overlaps the leader's
-		"coder":      okCellCI(m, 3940, 3900, 3980, false), // disjoint: loses outright
+		"gorilla":   okCellCI(m, 4371, 4300, 4450, false), // CI overlaps the leader's
+		"coder":     okCellCI(m, 3940, 3900, 3980, false), // disjoint: loses outright
 	}}
 
 	best := groupBests(r, cols, m, false)
@@ -103,7 +103,7 @@ func TestOverlappingCITie(t *testing.T) {
 	// Disjoint leader: sole bold survives
 	solo := rowEntry{byLib: map[string]CellSummary{
 		"maws-conn": okCellCI(m, 4487, 4450, 4520, false),
-		"gorilla":    okCellCI(m, 4000, 3950, 4060, false),
+		"gorilla":   okCellCI(m, 4000, 3950, 4060, false),
 	}}
 	best = groupBests(solo, cols, m, false)
 	if !best["maws-conn"] || best["gorilla"] || len(best) != 1 {
@@ -118,7 +118,7 @@ func TestNoisyLeaderNeverSoleBold(t *testing.T) {
 	cols := []string{"maws-engine", "nbio"}
 	r := rowEntry{byLib: map[string]CellSummary{
 		"maws-engine": okCellCI(m, 100000, 98000, 102000, true), // noisy leader, disjoint CI
-		"nbio":         okCellCI(m, 50000, 49000, 51000, false),
+		"nbio":        okCellCI(m, 50000, 49000, 51000, false),
 	}}
 	best := groupBests(r, cols, m, false)
 	if len(best) != 0 {
@@ -129,7 +129,7 @@ func TestNoisyLeaderNeverSoleBold(t *testing.T) {
 	// is on sole wins, and the tie annotation carries the doubt
 	tie := rowEntry{byLib: map[string]CellSummary{
 		"maws-engine": okCellCI(m, 100000, 95000, 105000, true),
-		"nbio":         okCellCI(m, 96000, 94000, 99000, false),
+		"nbio":        okCellCI(m, 96000, 94000, 99000, false),
 	}}
 	best = groupBests(tie, cols, m, false)
 	if !best["maws-engine"] || !best["nbio"] {
@@ -154,7 +154,7 @@ func TestBimodalLeaderWidenedInterval(t *testing.T) {
 	// flipping between 21.5k and 155.6k - a tie, both bold
 	r := rowEntry{byLib: map[string]CellSummary{
 		"maws-engine": bimodal,
-		"nbio":         okCellCI(m, 78000, 76000, 80000, false),
+		"nbio":        okCellCI(m, 78000, 76000, 80000, false),
 	}}
 	best := groupBests(r, cols, m, false)
 	if !best["maws-engine"] || !best["nbio"] {
@@ -165,7 +165,7 @@ func TestBimodalLeaderWidenedInterval(t *testing.T) {
 	// leader wins the medians but must not be a sole bold winner
 	r = rowEntry{byLib: map[string]CellSummary{
 		"maws-engine": bimodal,
-		"nbio":         okCellCI(m, 15000, 14500, 15500, false),
+		"nbio":        okCellCI(m, 15000, 14500, 15500, false),
 	}}
 	best = groupBests(r, cols, m, false)
 	if len(best) != 0 {
@@ -180,8 +180,8 @@ func TestBoundVsOkOverlapTie(t *testing.T) {
 	cols := []string{"maws-engine", "gws", "nbio"}
 	r := rowEntry{byLib: map[string]CellSummary{
 		"maws-engine": cbCellCI(m, 86500, 82000, 90000, false), // bound leader
-		"gws":          okCellCI(m, 85000, 83000, 88000, false), // overlaps: tie
-		"nbio":         okCellCI(m, 70000, 69000, 71000, false), // disjoint: loses
+		"gws":         okCellCI(m, 85000, 83000, 88000, false), // overlaps: tie
+		"nbio":        okCellCI(m, 70000, 69000, 71000, false), // disjoint: loses
 	}}
 	best := groupBests(r, cols, m, false)
 	if !best["maws-engine"] || !best["gws"] || best["nbio"] {

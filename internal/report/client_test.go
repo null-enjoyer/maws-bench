@@ -329,14 +329,14 @@ func clientModel() Model {
 				Rows: []TableRow{
 					{Label: "1KiB", SizeLabel: "1KiB", Conns: 100, Cells: map[string]Cell{
 						"maws-engine": cell("maws-engine", 1000, "1000.0 MB/s", map[string]string{"maws-engine": "x1.00"}, ""),
-						"nbio":         cell("nbio", 500, "500.0 MB/s", map[string]string{"maws-engine": "x0.50"}, ""),
-						ungroupedLib:   cell(ungroupedLib, 800, "800.0 MB/s", nil, ""),
+						"nbio":        cell("nbio", 500, "500.0 MB/s", map[string]string{"maws-engine": "x0.50"}, ""),
+						ungroupedLib:  cell(ungroupedLib, 800, "800.0 MB/s", nil, ""),
 					}},
 					{Label: "64KiB", SizeLabel: "64KiB", Conns: 100, Cells: map[string]Cell{
 						// the baseline is only a one-sided bound here: it anchors nothing
 						"maws-engine": cell("maws-engine", 900, "900.0 MB/s (floor)", nil, "floor"),
-						"nbio":         cell("nbio", 300, "300.0 MB/s", nil, ""),
-						ungroupedLib:   cell(ungroupedLib, 400, "400.0 MB/s", nil, ""),
+						"nbio":        cell("nbio", 300, "300.0 MB/s", nil, ""),
+						ungroupedLib:  cell(ungroupedLib, 400, "400.0 MB/s", nil, ""),
 					}},
 				},
 			}},
@@ -1076,7 +1076,7 @@ func TestClientTableCellsMatchMarkdown(t *testing.T) {
 	rows := []rowEntry{
 		{cell: result.Cell{Size: 256}, byLib: map[string]CellSummary{
 			"maws-engine": okCellCI(m, 4, 3.9, 4.1, false),
-			"nbio":         okCellCI(m, 8, 7.9, 8.1, true),
+			"nbio":        okCellCI(m, 8, 7.9, 8.1, true),
 		}},
 		{cell: result.Cell{Size: 1024}, byLib: map[string]CellSummary{
 			"maws-engine": okCellCI(m, 4, 3.9, 4.1, false),
@@ -1511,7 +1511,7 @@ func TestClientDenominatorMatchesTheMarkdownOne(t *testing.T) {
 		cell: result.Cell{Size: 4096, Conns: 100},
 		byLib: map[string]CellSummary{
 			"maws-conn": okCellCI("mb_per_sec", 1000, 980, 1020, false),
-			"gorilla":    okCellCI("mb_per_sec", 800, 780, 820, false),
+			"gorilla":   okCellCI("mb_per_sec", 800, 780, 820, false),
 		},
 	}}, map[string]bool{})
 	if !anchored.Anchors["maws-conn"].Anchored {
@@ -2734,7 +2734,7 @@ func TestClientValuesSwitchPromiseFollowsTheBaseline(t *testing.T) {
 		}},
 		{cell: result.Cell{Conns: 5000}, byLib: map[string]CellSummary{
 			"maws-conn": okCellCI(mb, 1500, 1480, 1520, false),
-			"gorilla":    cbCellCI(mb, 900, 880, 920, false),
+			"gorilla":   cbCellCI(mb, 900, 880, 920, false),
 		}},
 	}
 	tbl := projectTable(MetricDef{Metric: mb, Label: "throughput"}, cols, rows, map[string]bool{"conns": true})

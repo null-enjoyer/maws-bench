@@ -52,18 +52,18 @@ const (
 var libDelivery = map[string]string{
 	"maws-engine":           deliveryCallback,
 	"maws-engine-klauspost": deliveryCallback,
-	"nbio":                   deliveryCallback,
-	"fib":                    deliveryCallback,
-	"gws":                    deliveryCallback,
+	"nbio":                  deliveryCallback,
+	"fib":                   deliveryCallback,
+	"gws":                   deliveryCallback,
 	"maws-conn":             deliveryPull,
 	"maws-conn-klauspost":   deliveryPull,
-	"gorilla":                deliveryPull,
-	"coder":                  deliveryPull,
-	"gobwas":                 deliveryPull,
+	"gorilla":               deliveryPull,
+	"coder":                 deliveryPull,
+	"gobwas":                deliveryPull,
 	"maws-stream":           deliveryPull,
 	"maws-stream-klauspost": deliveryPull,
-	"gorilla-stream":         deliveryPull,
-	"coder-stream":           deliveryPull,
+	"gorilla-stream":        deliveryPull,
+	"coder-stream":          deliveryPull,
 }
 
 // libsDelivering lists the catalogued libraries of one delivery style in column order, so a

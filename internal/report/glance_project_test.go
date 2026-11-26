@@ -42,7 +42,7 @@ func TestGlanceProjectedSubjectAndVerdict(t *testing.T) {
 	md := MetricDef{Metric: mb, LowerBetter: false}
 	r := rowEntry{byLib: map[string]CellSummary{
 		"maws-engine": okCell(mb, 2292.6),
-		"nbio":         okCell(mb, 2028.0),
+		"nbio":        okCell(mb, 2028.0),
 	}}
 
 	// The baseline is the subject even when it trails: nbio reads -12% vs the leader
@@ -85,7 +85,7 @@ func TestGlanceProjectedLoadLimited(t *testing.T) {
 	md := MetricDef{Metric: mb, LowerBetter: false}
 	r := rowEntry{byLib: map[string]CellSummary{
 		"maws-engine": cbCell(mb, 1500),
-		"nbio":         okCell(mb, 1800),
+		"nbio":        okCell(mb, 1800),
 	}}
 	c := glanceCell(r, cols, evLoop(), md, "maws-engine")
 	if c.Present {
@@ -160,7 +160,7 @@ func TestGlanceProjectedBimodalBaseline(t *testing.T) {
 	}}}
 	r := rowEntry{byLib: map[string]CellSummary{
 		"maws-engine": bimodal,
-		"nbio":         okCellCI(m, 78000, 76000, 80000, false),
+		"nbio":        okCellCI(m, 78000, 76000, 80000, false),
 	}}
 	c := glanceCell(r, cols, evLoop(), md, "maws-engine")
 	if c.Core != "" || c.Suffix != " ⚠noisy (no gap: bimodal)" {
@@ -183,7 +183,7 @@ func TestGlanceProjectedTieAndNoise(t *testing.T) {
 
 	overlap := rowEntry{byLib: map[string]CellSummary{
 		"maws-engine": okCellCI(mb, 2292.6, 2250, 2340, false),
-		"nbio":         okCellCI(mb, 2028.0, 2000, 2260, false),
+		"nbio":        okCellCI(mb, 2028.0, 2000, 2260, false),
 	}}
 	if c := glanceCell(overlap, cols, evLoop(), md, "maws-engine"); c.Core != "~tie" {
 		t.Errorf("overlapping-CI Core = %q, want ~tie", c.Core)
@@ -191,7 +191,7 @@ func TestGlanceProjectedTieAndNoise(t *testing.T) {
 
 	noisy := rowEntry{byLib: map[string]CellSummary{
 		"maws-engine": okCellCI(mb, 2292.6, 2250, 2340, true),
-		"nbio":         okCellCI(mb, 2028.0, 2000, 2050, false),
+		"nbio":        okCellCI(mb, 2028.0, 2000, 2050, false),
 	}}
 	c := glanceCell(noisy, cols, evLoop(), md, "maws-engine")
 	if c.Core != "+13%" || c.Suffix != "⚠ (nbio)" {
@@ -203,7 +203,7 @@ func TestGlanceProjectedTieAndNoise(t *testing.T) {
 
 	clean := rowEntry{byLib: map[string]CellSummary{
 		"maws-engine": okCellCI(mb, 2292.6, 2250, 2340, false),
-		"nbio":         okCellCI(mb, 2028.0, 2000, 2050, false),
+		"nbio":        okCellCI(mb, 2028.0, 2000, 2050, false),
 	}}
 	if c := glanceCell(clean, cols, evLoop(), md, "maws-engine"); c.Suffix != " (nbio)" {
 		t.Errorf("clean Suffix = %q, want ' (nbio)' with no ⚠", c.Suffix)
@@ -220,8 +220,8 @@ func TestGlanceProjectedBoundTargetIsOneSided(t *testing.T) {
 
 	r := rowEntry{byLib: map[string]CellSummary{
 		"maws-conn": okCell(mb, 2292.6),
-		"gorilla":    cbCell(mb, 2280.0), // out-ranks coder, and can only be higher
-		"coder":      okCell(mb, 2000.0),
+		"gorilla":   cbCell(mb, 2280.0), // out-ranks coder, and can only be higher
+		"coder":     okCell(mb, 2000.0),
 	}}
 	c := glanceCell(r, cols, gpcLoop(), md, "maws-conn")
 	if c.Core != "~tie or worse" || c.Suffix != " (gorilla, floor)" {
@@ -234,7 +234,7 @@ func TestGlanceProjectedBoundTargetIsOneSided(t *testing.T) {
 	// Only a bound rival present: it is still the rival, one-sided
 	solo := rowEntry{byLib: map[string]CellSummary{
 		"maws-conn": okCell(mb, 2292.6),
-		"gorilla":    cbCell(mb, 2280.0),
+		"gorilla":   cbCell(mb, 2280.0),
 	}}
 	if c := glanceCell(solo, cols, gpcLoop(), md, "maws-conn"); c.Core != "~tie or worse" || c.Suffix != " (gorilla, floor)" {
 		t.Errorf("sole bound rival = %q%q, want the one-sided verdict, not a bare name", c.Core, c.Suffix)
@@ -252,7 +252,7 @@ func TestGlanceProjectedNoiseIsVisible(t *testing.T) {
 	// Noisy baseline with a rival: the ⚠ rides with the rival's name
 	withRival := rowEntry{byLib: map[string]CellSummary{
 		"maws-engine": okCellCI(m, 100000, 98000, 102000, true),
-		"nbio":         okCellCI(m, 50000, 49000, 51000, false),
+		"nbio":        okCellCI(m, 50000, 49000, 51000, false),
 	}}
 	c := glanceCell(withRival, cols, evLoop(), md, "maws-engine")
 	if !strings.Contains(c.Suffix, "⚠") {

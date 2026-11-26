@@ -31,11 +31,11 @@ func TestRelPerGroupNormalisation(t *testing.T) {
 	const mb = "mb_per_sec" // higher is better
 	cols := []string{"maws-engine", "nbio", "maws-conn", "gorilla", "maws-stream", "gorilla-stream", ungroupedLib}
 	r := rowEntry{byLib: map[string]CellSummary{
-		"maws-engine":   okCell(mb, 1000),
+		"maws-engine":    okCell(mb, 1000),
 		"nbio":           okCell(mb, 500),
-		"maws-conn":     okCell(mb, 800),
+		"maws-conn":      okCell(mb, 800),
 		"gorilla":        okCell(mb, 400),
-		"maws-stream":   okCell(mb, 900),
+		"maws-stream":    okCell(mb, 900),
 		"gorilla-stream": okCell(mb, 450),
 		ungroupedLib:     okCell(mb, 600),
 	}}
@@ -84,7 +84,7 @@ func TestRelIsRawRatioNotGoodnessOriented(t *testing.T) {
 	cols := []string{"maws-engine", "nbio"}
 	r := rowEntry{byLib: map[string]CellSummary{
 		"maws-engine": okCell(p99, 100),
-		"nbio":         okCell(p99, 166),
+		"nbio":        okCell(p99, 166),
 	}}
 	cells := projectRowCells(r, cols, p99, true)
 	if got := cells["nbio"].Rel["maws-engine"]; got != "x1.66" {
@@ -101,7 +101,7 @@ func TestRelKeepsBoundTagAndSuppressedCells(t *testing.T) {
 	cols := []string{"maws-engine", "nbio"}
 	bnd := rowEntry{byLib: map[string]CellSummary{
 		"maws-engine": okCellCI(m, 100000, 98000, 102000, false),
-		"nbio":         cbCellCI(m, 50000, 49000, 51000, false),
+		"nbio":        cbCellCI(m, 50000, 49000, 51000, false),
 	}}
 	cells := projectRowCells(bnd, cols, m, false)
 	if got := cells["nbio"].Rel["maws-engine"]; got != "x0.50 (floor)" {
@@ -254,7 +254,7 @@ func TestRelativeChartSpecDropsDurationScaling(t *testing.T) {
 		Metric: MetricDef{Metric: "p99_ns", Label: "client-observed application RTT p99", LowerBetter: true},
 		Rows: []TableRow{{Label: "1KiB", Cells: map[string]Cell{
 			"maws-engine": {Lib: "maws-engine", Present: true, Value: ptrF(2e6), Plot: &PlotPoint{Value: 2e6, CILo: 1.9e6, CIHi: 2.1e6}},
-			"nbio":         {Lib: "nbio", Present: true, Value: ptrF(4e6), Plot: &PlotPoint{Value: 4e6, CILo: 3.9e6, CIHi: 4.1e6}},
+			"nbio":        {Lib: "nbio", Present: true, Value: ptrF(4e6), Plot: &PlotPoint{Value: 4e6, CILo: 3.9e6, CIHi: 4.1e6}},
 		}}},
 	}}}
 
@@ -522,7 +522,7 @@ func TestRelBaseRefusesBound(t *testing.T) {
 	cols := []string{"maws-engine", "nbio"}
 	r := rowEntry{byLib: map[string]CellSummary{
 		"maws-engine": cbCellCI(m, 100000, 98000, 102000, false), // client-bound floor
-		"nbio":         okCellCI(m, 50000, 49000, 51000, false),
+		"nbio":        okCellCI(m, 50000, 49000, 51000, false),
 	}}
 	if _, ok := relBaseValue(r, "maws-engine", m); ok {
 		t.Error("a client-bound cell must not anchor a ratio")
@@ -545,7 +545,7 @@ func TestGlanceDegenerateRivalHasNoPercent(t *testing.T) {
 	cols := []string{"maws-engine", "nbio"}
 	r := rowEntry{byLib: map[string]CellSummary{
 		"maws-engine": okCell(mb, 1000),
-		"nbio":         okCell(mb, 0),
+		"nbio":        okCell(mb, 0),
 	}}
 	c := projectGlanceCell(r, cols, evLoop(), MetricDef{Metric: mb}, "maws-engine")
 	// No percent - and, since nbio is the ranked rival, the cell names it and what stands in
@@ -570,7 +570,7 @@ func TestTableAnchorsDecideTheCaption(t *testing.T) {
 	cols := []string{"maws-engine", "nbio"}
 	rows := []rowEntry{{byLib: map[string]CellSummary{
 		"maws-engine": okCellCI(m, 1000, 900, 1100, true), // the anchor, and noisy
-		"nbio":         okCell(m, 500),
+		"nbio":        okCell(m, 500),
 	}}}
 	tbl := projectTable(MetricDef{Metric: m}, cols, rows, map[string]bool{})
 
@@ -603,7 +603,7 @@ func TestAnchorNoiseIsClaimedOnlyWhereItReachedAMultiple(t *testing.T) {
 	rows := []rowEntry{
 		{cell: result.Cell{Conns: 1000}, byLib: map[string]CellSummary{
 			"maws-engine": okCellCI(m, 1000, 990, 1010, false),
-			"nbio":         okCell(m, 500),
+			"nbio":        okCell(m, 500),
 		}},
 		{cell: result.Cell{Conns: 5000}, byLib: map[string]CellSummary{
 			"maws-engine": {Status: "client_bound", Reps: 5, BoundMetrics: map[string]stat.Summary{
@@ -699,7 +699,7 @@ func TestTableAnchorReasons(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			rows := []rowEntry{{byLib: map[string]CellSummary{
 				"maws-engine": tc.base,
-				"nbio":         okCell(tc.metric, 500),
+				"nbio":        okCell(tc.metric, 500),
 			}}}
 			tbl := projectTable(MetricDef{Metric: tc.metric}, cols, rows, map[string]bool{})
 			a := tbl.Anchors["maws-engine"]
@@ -769,20 +769,20 @@ func TestTableAnchorDisclosesFallbackRows(t *testing.T) {
 	cols := []string{"maws-conn", "gorilla", ungroupedLib}
 	rows := []rowEntry{
 		{cell: result.Cell{Size: 256}, byLib: map[string]CellSummary{
-			"maws-conn": okCell(m, 2.0),
+			"maws-conn":  okCell(m, 2.0),
 			"gorilla":    okCell(m, 4.0),
 			ungroupedLib: okCell(m, 6.0),
 		}},
 		// The baseline is client-bound here, so nothing in this row is normalised
 		{cell: result.Cell{Size: 16384}, byLib: map[string]CellSummary{
-			"maws-conn": {Status: "client_bound", Reps: 5, UnderLoadMetrics: map[string]stat.Summary{m: {N: 5, Median: 1.8}}},
+			"maws-conn":  {Status: "client_bound", Reps: 5, UnderLoadMetrics: map[string]stat.Summary{m: {N: 5, Median: 1.8}}},
 			"gorilla":    okCell(m, 2.1),
 			ungroupedLib: okCell(m, 3.0),
 		}},
 		// A row that prints no figure at all: it is in no notation, so it is neither a
 		// fallback row nor part of the total the fallback count is stated out of
 		{cell: result.Cell{Size: 65536}, byLib: map[string]CellSummary{
-			"maws-conn": {Status: "skip", Reason: "no TLS"},
+			"maws-conn":  {Status: "skip", Reason: "no TLS"},
 			"gorilla":    {Status: "skip", Reason: "no TLS"},
 			ungroupedLib: {Status: "skip", Reason: "no TLS"},
 		}},
@@ -865,7 +865,7 @@ func TestTableAnchorNamesEveryCauseItCounts(t *testing.T) {
 		// ... and in the next row it produced only an under-load figure
 		{cell: result.Cell{Size: 4096}, byLib: map[string]CellSummary{
 			"maws-conn": {Status: "client_bound", Reps: 5, UnderLoadMetrics: map[string]stat.Summary{m: {N: 5, Median: 4.0}}},
-			"gorilla":    okCell(m, 6.0),
+			"gorilla":   okCell(m, 6.0),
 		}},
 		// ... and here it anchors, so the table falls back per row rather than whole
 		{cell: result.Cell{Size: 65536}, byLib: map[string]CellSummary{
@@ -1525,7 +1525,7 @@ func TestAnchoredRowAbsolutesAllCarryAMarker(t *testing.T) {
 	cols := []string{"maws-conn", "gorilla", "coder", "gws", "gobwas"}
 	rows := []rowEntry{{cell: result.Cell{Conns: 1000}, byLib: map[string]CellSummary{
 		"maws-conn": okB(200), // the baseline: anchors this row
-		"gorilla":    okB(100), // an ordinary multiple
+		"gorilla":   okB(100), // an ordinary multiple
 		"coder": {Status: "ok", Reps: 5, Metrics: map[string]stat.Summary{
 			m:     {N: 5, Median: 150, Noisy: true, Bimodal: true, ModeLo: 100, ModeHi: 300, ModeLoN: 2, ModeHiN: 3},
 			"ops": ops,

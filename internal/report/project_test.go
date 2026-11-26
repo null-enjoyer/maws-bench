@@ -36,7 +36,7 @@ func TestProjectStampsConfiguredColors(t *testing.T) {
 	}
 	m := Project(subs, Env{}, false, "", Options{Colors: map[string]string{
 		"maws-conn": "#010203",
-		"gws":        "#00ff00",
+		"gws":       "#00ff00",
 	}})
 	want := map[string]string{"maws-conn": "#010203", "gws": "#00ff00", "gorilla": defaultLibColor}
 	for _, l := range m.Libraries {
