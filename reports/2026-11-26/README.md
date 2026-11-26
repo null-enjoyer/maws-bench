@@ -27,7 +27,7 @@ Latency runs pin the server and load generator to separate sets of 8 physical co
 Markdown tables display directly on GitHub. Download an HTML report and open it
 locally for interactive charts; each file works offline.
 
-[Download the data](data.zip) · [Export manifest](manifest.json)
+[Download the data](data.zip) · [Export manifest](manifest.json) · [Source identities](source-revisions.json)
 
 Compare rows with matching admission, client, compression, timing and fan-out
 settings. HTTP and direct admission are separate configurations. Prepared
