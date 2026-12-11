@@ -65,46 +65,37 @@ Use `./bench presets NAME` to inspect a preset's settings.
 
 ## Benchmark methods
 
-Use these flags with `run` or `cell`. Presets use the same keys without `--`.
-Command-line values override preset values.
+Use these flags with `run` or `cell`. CLI values override presets; YAML keys omit `--`.
+Engine flags apply to both maws Engine adapters.
 
 | Flag | Default | Options |
 |---|---|---|
-| `--engine-admission` | `http` | `http` uses the Engine handler. `direct` uses `Engine.Serve`. |
-| `--engine-acceptors` | `default` | One ordinary listener by default. A positive count (including `1`) uses `SO_REUSEPORT` on every listener, sharing one Engine. |
-| `--engine-workers` | `auto` | `auto` uses the server process's `runtime.NumCPU()` after placement. A positive integer fixes the count. |
-| `--engine-spin` | `default` | `default` leaves `SpinBudget` unset, so its meaning follows the linked maws. `disabled` parks immediately. A positive integer fixes the budget, such as `128`. |
-| `--server-keepalive` | `adapter-default` | TCP keepalive on accepted non-idle server sockets. `adapter-default` keeps each adapter's behavior: Go's 15 s listener default, but off for fib's native accept. `disabled` (no keepalive setsockopt) and `enabled-15s` (idle/interval 15 s, count 9) apply to every adapter. Idle cells always disable keepalive on both endpoints. |
-| `--broadcast-method` | `write-message` | Broadcast fan-out. `prepared` frames each published message once with the adapter's own facility: maws and Gorilla `PreparedMessage`, fib `PreparedMessage` (shared frame queue) and gws `Broadcaster` (parallel per-connection write queues; the publisher waits for every completion). Adapters without one (nbio, coder, gobwas) are skipped. Results record `broadcast_method` and, for prepared cells, `broadcast_facility`, which report footnotes name. Build with `-tags maws_noprepared` against a maws core without `PreparedMessage`. |
-| `--broadcast-fanout` | `serial` | Where subscriber writes run. `serial` writes every subscriber in the publisher's handler. `parallel-N` (2 to 1024) gives the server N persistent workers, each owning a disjoint subscriber group (a new subscriber joins the smallest). The handler snapshots the membership, copies the payload (or builds the prepared message) and enqueues one job per group, then returns before the writes run. A full worker queue (16 jobs) blocks the publisher, which on an event loop (maws Engine, fib, nbio) blocks that loop inside its callback; nothing is dropped. Each subscriber gets each publisher's messages in order. Supported: maws Engine and Conn, Gorilla and fib (both methods), gws and nbio (`write-message`; gws `Broadcaster` already writes in parallel). Others skip. Results record `broadcast_fanout`, `broadcast_fanout_queue` and the workers' cumulative counters after the drain (`broadcast.server_fanout`); serial and parallel cells never share a row or regress key, and cells without a recorded fan-out method compare with neither. |
-| `--broadcast-probes` | `0` | Non-subscriber connections that each send a 64-byte text message every 10 ms during broadcast and time its echo (`broadcast.probe`). A tick that falls while an echo is outstanding is skipped, not sent late, and scores from its scheduled time to that echo, so a stall weighs by its length. The server drops a probe from the membership on its first message; later ones check membership under the hub's read lock and never wait for a serial fan-out. Adapters without the echo skip. |
-| `--echo-client` | `baseline` | `small-buffered` uses one Gorilla worker and a reusable read buffer per connection for 1–1024-byte raw echo. Larger and compressed messages use the concurrent baseline. |
+| `--engine-admission` | `http` | HTTP handler, or `direct` for `Engine.Serve`. |
+| `--engine-acceptors` | `default` | One ordinary listener, or a positive count of `SO_REUSEPORT` listeners sharing one Engine. |
+| `--engine-workers` | `auto` | `runtime.NumCPU()` after CPU placement, or a fixed positive count. |
+| `--engine-spin` | `default` | Linked maws default, `disabled`, or a positive poll-cycle count. |
+| `--server-keepalive` | `adapter-default` | Adapter defaults (Go: 15 s; fib native: off), `disabled`, or `enabled-15s`. Idle disables it on both endpoints. |
+| `--broadcast-method` | `write-message` | `WriteMessage` per subscriber, or `prepared` using the provider's prepared-message facility. |
+| `--broadcast-fanout` | `serial` | Publisher's handler, or `parallel-N` worker groups (`N`: 2–1024). |
+| `--broadcast-probes` | `0` | Non-subscriber 64 B echoes on a 10 ms schedule; busy probes skip ticks. Latency starts at the scheduled tick. |
+| `--echo-client` | `baseline` | `small-buffered` uses one Gorilla worker and reusable buffers for 1–1024 B raw messages. Other sizes and compression use `baseline`. |
 
-The Engine flags apply to both maws Engine adapters. Each Engine result records the settings the
-server adapter passed to maws (`server_runtime.engine`: admission, listener count, SO_REUSEPORT
-request, resolved workers, spin option) and fails when they differ from the request, so HTTP and
-direct admission compare at equal topology. These are the adapter's settings, not values read
-back from the sockets or the Engine. The exception is `spin_budget`, the budget the Engine resolved
-the spin option to. The cell records it in `engine.spin_budget` and fails when it cannot be read,
-and reports label `default` spin with it, such as `default(0)`, so runs against cores with
-different defaults never merge. The echo method and server keepalive apply across all providers.
-Each result samples up to 64 accepted server sockets per probe and fails when their
-`SO_KEEPALIVE` contradicts the effective policy; `server_keepalive` records the sample. A sample
-that resolves no socket, or whose probe failed, is `verified: unobserved` and is flagged in
-`asymmetry` instead of failing the cell. Churn probes three times inside warmup when warmup is at
-least 200 ms, else inside the measured window (`in_window: true`; see CHURN.md).
-`env.json` and `run.json` record the selected policies. Raw rows and summaries identify the effective method.
-`WSBENCH_LOAD_CPUPROFILE=load.pprof` profiles the measured load window.
+- Prepared facilities differ: maws, Gorilla and fib reuse prepared messages; gws uses a
+  parallel `Broadcaster` and waits for completion. Unsupported combinations are skipped.
+- Parallel fan-out preserves each publisher's message order. Each worker queues 16 jobs;
+  a full queue blocks the publisher, including an Engine callback.
 
-Compare the standard Engine and direct 2/16 as separate runs with the same client:
+Cells validate Engine adapter settings, read the effective spin budget and sample socket
+keepalive. Mismatches fail; unavailable keepalive samples are flagged as `unobserved`.
+See [CHURN.md](CHURN.md) for probe timing.
+
+Default Engine, then direct admission with 2 listeners and 16 workers:
 
 ```sh
 ./bench run --preset headline --pin --echo-client small-buffered
 ./bench run --preset headline --pin --echo-client small-buffered \
   --engine-admission direct --engine-acceptors 2 --engine-workers 16 --engine-spin disabled
 ```
-
-Keep each configuration separate in published tables and charts.
 
 ## Results
 
@@ -164,6 +155,7 @@ are absolute.
 
 `cell` writes one result as JSON to stdout. For its diagnostics, add `--diagnostics-file FILE`.
 `run` and `all` collect diagnostics by default.
+Set `WSBENCH_LOAD_CPUPROFILE=load.pprof` to profile the measured load window.
 
 `cell --server-cpus LIST --load-cpus LIST` runs each child under its own `taskset` on disjoint
 whole physical cores (every SMT sibling included), for any workload. Each child gets GOMAXPROCS
